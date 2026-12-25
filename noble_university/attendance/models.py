@@ -17,7 +17,7 @@ class QRSession(models.Model):
         on_delete=models.CASCADE,
         related_name="created_qr_sessions",
     )
-    token = models.CharField(max_length=64, unique=True)
+    token_hash = models.CharField(max_length=64, unique=True)
     created_at = models.DateTimeField(auto_now_add=True)
     expires_at = models.DateTimeField()
     is_active = models.BooleanField(default=True)

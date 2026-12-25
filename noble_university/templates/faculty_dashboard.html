@@ -131,8 +131,11 @@
                                     {% if qr_code_data_uri %}
                                         <img src="{{ qr_code_data_uri }}" alt="Session QR Code" class="qr-preview-img img-fluid mb-2">
                                         <div class="small text-muted">
-                                            Session code:<br>
-                                            <code class="user-select-all">{{ selected_session.token }}</code>
+                                            Ask students to scan this QR code using their portal camera scanner.
+                                        </div>
+                                    {% elif selected_session.is_valid %}
+                                        <div class="nu-empty-box p-4 text-center small" style="color: #5F6965;">
+                                            QR image is only available in the faculty browser session that generated it. Generate a new QR session if needed.
                                         </div>
                                     {% else %}
                                         <div class="nu-empty-box p-4 text-center small" style="color: #5F6965;">

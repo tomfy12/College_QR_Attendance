@@ -1,4 +1,5 @@
 import calendar
+import hmac
 import json
 from datetime import date, timedelta
 from functools import wraps
@@ -15,7 +16,7 @@ from academics.models import Subject
 from accounts.views import student_login_required
 
 from .models import Attendance, QRSession
-from .qr_utils import generate_qr_base64, generate_session_token
+from .qr_utils import generate_qr_base64, generate_session_token, hash_qr_token
 
 
 def faculty_required(view_func):
@@ -143,8 +144,13 @@ def scan_qr_attendance(request):
             status=400,
         )
 
-    session = QRSession.objects.select_related("subject").filter(token=token).first()
-    if session is None:
+    submitted_hash = hash_qr_token(token)
+    session = (
+        QRSession.objects.select_related("subject")
+        .filter(token_hash=submitted_hash)
+        .first()
+    )
+    if session is None or not hmac.compare_digest(session.token_hash, submitted_hash):
         return JsonResponse(
             {"status": "error", "message": "Invalid QR code. Session not found."},
             status=404,
@@ -231,6 +237,7 @@ def faculty_dashboard(request):
             )
             session_to_close.is_active = False
             session_to_close.save(update_fields=["is_active"])
+            request.session.pop(f"qr_preview_{session_to_close.id}", None)
             messages.info(request, "QR session closed.")
             return redirect(f"{request.path}?session={session_to_close.id}")
 
@@ -253,13 +260,16 @@ def faculty_dashboard(request):
             is_active=True,
         ).update(is_active=False)
 
+        raw_token = generate_session_token()
         new_session = QRSession.objects.create(
             subject=subject,
             created_by=request.user,
-            token=generate_session_token(),
+            token_hash=hash_qr_token(raw_token),
             expires_at=timezone.now() + timedelta(minutes=duration_minutes),
             is_active=True,
         )
+        # Render QR image from raw token once; raw token is never saved to the database.
+        request.session[f"qr_preview_{new_session.id}"] = generate_qr_base64(raw_token)
         messages.success(
             request,
             f"QR session generated for {subject.code} ({duration_minutes} min).",
@@ -287,8 +297,11 @@ def faculty_dashboard(request):
     qr_code_data_uri = ""
     attendees = []
     if selected_session is not None:
+        session_key = f"qr_preview_{selected_session.id}"
         if selected_session.is_valid():
-            qr_code_data_uri = generate_qr_base64(selected_session.token)
+            qr_code_data_uri = request.session.get(session_key, "")
+        else:
+            request.session.pop(session_key, None)
         attendees = (
             Attendance.objects.filter(session=selected_session)
             .select_related("student")

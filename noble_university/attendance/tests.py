@@ -1,6 +1,8 @@
 from datetime import date, timedelta
+from unittest.mock import patch
 
 from django.contrib.auth.models import User
+from django.db import IntegrityError
 from django.test import TestCase
 from django.urls import reverse
 from django.utils import timezone
@@ -9,7 +11,7 @@ from academics.models import Course, Subject
 from accounts.models import Student
 
 from .models import Attendance, QRSession
-from .qr_utils import generate_qr_base64, generate_session_token
+from .qr_utils import generate_qr_base64, generate_session_token, hash_qr_token
 
 
 class StudentDashboardTests(TestCase):
@@ -112,9 +114,12 @@ class QRAttendanceBackendTests(TestCase):
             full_name="Meera Desai",
         )
 
-    def test_qr_utils_generate_token_and_base64_png(self):
+    def test_qr_utils_generate_token_hash_and_base64_png(self):
         token = generate_session_token()
-        self.assertTrue(len(token) >= 20)
+        token_hash = hash_qr_token(token)
+        self.assertTrue(len(token) >= 32)
+        self.assertEqual(len(token_hash), 64)
+        self.assertNotEqual(token, token_hash)
         data_uri = generate_qr_base64(token)
         self.assertTrue(data_uri.startswith("data:image/png;base64,"))
 
@@ -125,16 +130,27 @@ class QRAttendanceBackendTests(TestCase):
             res, reverse("attendance:faculty_login"), fetch_redirect_response=False
         )
 
-    def test_faculty_can_generate_and_close_qr_session(self):
+    def test_faculty_stores_only_hashed_token_and_displays_qr_only(self):
+        raw_token = "FixedSecretTokenForTest_1234567890"
+        expected_hash = hash_qr_token(raw_token)
+
         self.client.force_login(self.faculty_user)
-        create_res = self.client.post(
-            reverse("attendance:faculty_dashboard"),
-            data={"subject_id": self.subject.id, "duration_minutes": 5},
-            HTTP_HOST="localhost",
-        )
-        self.assertEqual(create_res.status_code, 302)
+        with patch("attendance.views.generate_session_token", return_value=raw_token):
+            create_res = self.client.post(
+                reverse("attendance:faculty_dashboard"),
+                data={"subject_id": self.subject.id, "duration_minutes": 5},
+                follow=True,
+                HTTP_HOST="localhost",
+            )
+
+        self.assertEqual(create_res.status_code, 200)
         session = QRSession.objects.get(subject=self.subject)
         self.assertTrue(session.is_valid())
+        self.assertEqual(session.token_hash, expected_hash)
+        self.assertNotEqual(session.token_hash, raw_token)
+        self.assertContains(create_res, "data:image/png;base64,")
+        self.assertNotContains(create_res, raw_token)
+        self.assertNotContains(create_res, expected_hash)
 
         close_res = self.client.post(
             reverse("attendance:faculty_dashboard"),
@@ -146,17 +162,20 @@ class QRAttendanceBackendTests(TestCase):
         self.assertFalse(session.is_valid())
 
     def test_scan_qr_backend_validation_and_duplicate_prevention(self):
+        active_raw_token = generate_session_token()
+        expired_raw_token = generate_session_token()
+
         active_session = QRSession.objects.create(
             subject=self.subject,
             created_by=self.faculty_user,
-            token=generate_session_token(),
+            token_hash=hash_qr_token(active_raw_token),
             expires_at=timezone.now() + timedelta(minutes=5),
             is_active=True,
         )
         expired_session = QRSession.objects.create(
             subject=self.subject,
             created_by=self.faculty_user,
-            token=generate_session_token(),
+            token_hash=hash_qr_token(expired_raw_token),
             expires_at=timezone.now() - timedelta(minutes=1),
             is_active=True,
         )
@@ -164,7 +183,7 @@ class QRAttendanceBackendTests(TestCase):
         # Unauthenticated student is redirected
         anon_scan = self.client.post(
             reverse("attendance:scan_qr"),
-            data={"token": active_session.token},
+            data={"token": active_raw_token},
             HTTP_HOST="localhost",
         )
         self.assertEqual(anon_scan.status_code, 302)
@@ -179,6 +198,14 @@ class QRAttendanceBackendTests(TestCase):
         )
         self.assertEqual(empty_res.status_code, 400)
 
+        # Submitting stored hash directly must fail (backend hashes submitted input)
+        hash_as_token_res = self.client.post(
+            reverse("attendance:scan_qr"),
+            data={"token": active_session.token_hash},
+            HTTP_HOST="localhost",
+        )
+        self.assertEqual(hash_as_token_res.status_code, 404)
+
         # Unknown token
         unknown_res = self.client.post(
             reverse("attendance:scan_qr"),
@@ -190,15 +217,15 @@ class QRAttendanceBackendTests(TestCase):
         # Expired session
         expired_res = self.client.post(
             reverse("attendance:scan_qr"),
-            data={"token": expired_session.token},
+            data={"token": expired_raw_token},
             HTTP_HOST="localhost",
         )
         self.assertEqual(expired_res.status_code, 400)
 
-        # Valid scan marks attendance
+        # Valid scan with original raw token marks attendance
         valid_res = self.client.post(
             reverse("attendance:scan_qr"),
-            data={"token": active_session.token},
+            data={"token": active_raw_token},
             HTTP_HOST="localhost",
         )
         self.assertEqual(valid_res.status_code, 201)
@@ -210,7 +237,7 @@ class QRAttendanceBackendTests(TestCase):
         # Duplicate scan is rejected safely without creating another row
         dup_res = self.client.post(
             reverse("attendance:scan_qr"),
-            data={"token": active_session.token},
+            data={"token": active_raw_token},
             HTTP_HOST="localhost",
         )
         self.assertEqual(dup_res.status_code, 200)
@@ -219,3 +246,13 @@ class QRAttendanceBackendTests(TestCase):
             Attendance.objects.filter(student=self.student, session=active_session).count(),
             1,
         )
+
+        # Simultaneous race bypassing .exists() is still protected by DB unique constraint
+        with self.assertRaises(IntegrityError):
+            Attendance.objects.create(
+                student=self.student,
+                subject=self.subject,
+                session=active_session,
+                date=timezone.localdate(),
+                status=Attendance.STATUS_PRESENT,
+            )

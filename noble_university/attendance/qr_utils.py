@@ -1,4 +1,5 @@
 import base64
+import hashlib
 import io
 import secrets
 
@@ -6,7 +7,11 @@ import qrcode
 
 
 def generate_session_token():
-    return secrets.token_urlsafe(24)
+    return secrets.token_urlsafe(32)
+
+
+def hash_qr_token(raw_token):
+    return hashlib.sha256(raw_token.encode("utf-8")).hexdigest()
 
 
 def generate_qr_base64(data):
