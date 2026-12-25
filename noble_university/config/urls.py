@@ -8,4 +8,6 @@ urlpatterns = [
     path("", home_view, name="home"),
     path("accounts/", include("accounts.urls")),
     path("attendance/", include("attendance.urls")),
+    path("academics/", include("academics.urls")),
+    path("fees/", include("fees.urls")),
 ]

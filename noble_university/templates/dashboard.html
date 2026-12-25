@@ -1,0 +1,92 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}Dashboard – Noble University{% endblock %}</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="{% static 'css/style.css' %}">
+</head>
+<body>
+    <!-- Mobile Top Bar -->
+    <nav class="navbar navbar-dark mobile-navbar d-lg-none px-3 py-2">
+        <div class="d-flex align-items-center gap-2">
+            <button class="btn btn-outline-light btn-sm px-2 py-1" type="button" data-bs-toggle="offcanvas" data-bs-target="#mobileSidebar" aria-controls="mobileSidebar" aria-label="Open navigation menu">
+                <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <line x1="3" y1="6" x2="21" y2="6"/>
+                    <line x1="3" y1="12" x2="21" y2="12"/>
+                    <line x1="3" y1="18" x2="21" y2="18"/>
+                </svg>
+            </button>
+            <span class="navbar-brand mb-0 h6 fw-bold">Noble University</span>
+        </div>
+        <span class="badge rounded-pill" style="background-color: rgba(182, 154, 98, 0.25); color: #FFFFFF; border: 1px solid rgba(182, 154, 98, 0.6);">
+            {{ student.enrolment_number }}
+        </span>
+    </nav>
+
+    <!-- Mobile Offcanvas Sidebar -->
+    <div class="offcanvas offcanvas-start sidebar-panel d-lg-none" tabindex="-1" id="mobileSidebar" aria-labelledby="mobileSidebarLabel">
+        <div class="offcanvas-header border-bottom border-light border-opacity-25">
+            <div class="d-flex align-items-center gap-2">
+                <span class="nu-crest" style="width: 34px; height: 34px; font-size: 0.78rem;">NU</span>
+                <h5 class="offcanvas-title fw-bold mb-0" id="mobileSidebarLabel">Noble University</h5>
+            </div>
+            <button type="button" class="btn-close btn-close-white" data-bs-dismiss="offcanvas" aria-label="Close"></button>
+        </div>
+        <div class="offcanvas-body d-flex flex-column justify-content-between p-3">
+            {% include "partials/sidebar_nav.html" %}
+        </div>
+    </div>
+
+    <div class="dashboard-shell">
+        <!-- Desktop Left Sidebar -->
+        <aside class="sidebar-desktop d-none d-lg-flex flex-column p-3">
+            <div class="sidebar-brand-row d-flex align-items-center gap-2">
+                <span class="nu-crest" style="width: 38px; height: 38px; font-size: 0.85rem;">NU</span>
+                <div>
+                    <div class="fw-bold lh-sm">Noble University</div>
+                    <small style="color: rgba(255, 255, 255, 0.68); font-size: 0.76rem;">Student Portal</small>
+                </div>
+            </div>
+            {% include "partials/sidebar_nav.html" %}
+        </aside>
+
+        <!-- Main Content Area -->
+        <main class="dashboard-main d-flex flex-column">
+            <header class="dashboard-topbar px-3 px-md-4 py-3 d-flex flex-wrap justify-content-between align-items-center gap-3">
+                <div>
+                    <h4 class="mb-0 brand-title">{% block page_heading %}Student Dashboard{% endblock %}</h4>
+                    <small style="color: #5F6965;">{% block page_subheading %}Noble University Academic Portal{% endblock %}</small>
+                </div>
+                <div class="d-none d-sm-flex align-items-center gap-3 px-3 py-2 rounded-3" style="background-color: #F6F7F3; border: 1px solid #E5E8E3;">
+                    <div class="student-avatar" style="width: 34px; height: 34px; font-size: 0.85rem;">
+                        {{ student.full_name|slice:":1"|upper }}
+                    </div>
+                    <div class="lh-sm">
+                        <div class="fw-semibold small" style="color: #252B29;">{{ student.full_name }}</div>
+                        <small style="color: #174A3B; font-weight: 600;">{{ student.enrolment_number }}</small>
+                    </div>
+                </div>
+            </header>
+
+            <div class="p-3 p-md-4 flex-grow-1">
+                {% if messages %}
+                    {% for message in messages %}
+                        <div class="alert alert-{% if message.tags == 'error' %}danger{% else %}{{ message.tags|default:'info' }}{% endif %} alert-dismissible fade show" role="alert">
+                            {{ message }}
+                            <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+                        </div>
+                    {% endfor %}
+                {% endif %}
+
+                {% block content %}{% endblock %}
+            </div>
+        </main>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+    {% block extra_js %}{% endblock %}
+</body>
+</html>

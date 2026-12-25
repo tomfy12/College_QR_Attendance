@@ -1,32 +1,205 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Attendance – Noble University</title>
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
-</head>
-<body class="bg-light">
-    <nav class="navbar navbar-dark bg-success">
-        <div class="container">
-            <span class="navbar-brand fw-bold">Noble University</span>
-            <form method="post" action="{% url 'accounts:logout' %}" class="mb-0">
-                {% csrf_token %}
-                <button type="submit" class="btn btn-outline-light btn-sm">Logout</button>
-            </form>
-        </div>
-    </nav>
+{% extends "dashboard.html" %}
 
-    <div class="container py-5">
-        <div class="card border-success shadow-sm">
-            <div class="card-body">
-                <h4 class="text-success mb-1">Welcome, {{ student.full_name }}</h4>
-                <p class="text-muted mb-3">Enrolment Number: <strong>{{ student.enrolment_number }}</strong></p>
-                <div class="alert alert-success mb-0">
-                    Authentication is active. The full sidebar dashboard, attendance calendar, and QR scanner will be built in Phases 3 and 4.
+{% block title %}Attendance – Noble University{% endblock %}
+{% block page_heading %}Attendance Overview{% endblock %}
+{% block page_subheading %}Track your attendance percentage, monthly calendar, and session history{% endblock %}
+
+{% block content %}
+<!-- Summary Stats -->
+<div class="row g-3 mb-4">
+    <div class="col-md-4">
+        <div class="stat-card p-3 p-md-4 h-100">
+            <div class="d-flex justify-content-between align-items-start mb-3">
+                <div>
+                    <div class="small fw-semibold" style="color: #5F6965;">Attendance Percentage</div>
+                    <div class="display-6 fw-bold mt-1" style="color: #174A3B;">{{ attendance_percentage }}%</div>
+                </div>
+                <span class="stat-icon-box stat-icon-gold">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M3 3v18h18"/><path d="m19 9-5 5-4-4-3 3"/>
+                    </svg>
+                </span>
+            </div>
+            <div class="nu-progress">
+                <div class="nu-progress-bar" style="width: {{ attendance_percentage }}%;"></div>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-md-4">
+        <div class="stat-card p-3 p-md-4 h-100">
+            <div class="d-flex justify-content-between align-items-start">
+                <div>
+                    <div class="small fw-semibold" style="color: #5F6965;">Total Present Days</div>
+                    <div class="display-6 fw-bold mt-1" style="color: #174A3B;">{{ total_present }}</div>
+                    <small style="color: #5F6965;">Verified attendance records</small>
+                </div>
+                <span class="stat-icon-box stat-icon-green">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/>
+                    </svg>
+                </span>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-md-4">
+        <div class="stat-card p-3 p-md-4 h-100">
+            <div class="d-flex justify-content-between align-items-start">
+                <div>
+                    <div class="small fw-semibold" style="color: #5F6965;">Total Absent Days</div>
+                    <div class="display-6 fw-bold mt-1" style="color: #B42318;">{{ total_absent }}</div>
+                    <small style="color: #5F6965;">Missed session records</small>
+                </div>
+                <span class="stat-icon-box stat-icon-red">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <circle cx="12" cy="12" r="10"/><line x1="15" x2="9" y1="9" y2="15"/><line x1="9" x2="15" y1="9" y2="15"/>
+                    </svg>
+                </span>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="row g-4 mb-4">
+    <!-- Monthly Attendance Calendar -->
+    <div class="col-lg-7">
+        <div class="nu-card h-100">
+            <div class="nu-card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
+                <div>
+                    <h5 class="mb-0 brand-title">{{ month_name }} {{ year }}</h5>
+                    <small style="color: #5F6965;">Monthly attendance summary</small>
+                </div>
+                <div class="btn-group btn-group-sm" role="group" aria-label="Calendar month navigation">
+                    <a href="?month={{ prev_month }}&year={{ prev_year }}" class="btn btn-nu-outline">Previous</a>
+                    <a href="{% url 'attendance:attendance_home' %}" class="btn btn-nu-outline">Today</a>
+                    <a href="?month={{ next_month }}&year={{ next_year }}" class="btn btn-nu-outline">Next</a>
+                </div>
+            </div>
+            <div class="p-3 p-md-4">
+                <div class="table-responsive">
+                    <table class="table table-bordered calendar-table mb-3">
+                        <thead>
+                            <tr>
+                                <th>Sun</th>
+                                <th>Mon</th>
+                                <th>Tue</th>
+                                <th>Wed</th>
+                                <th>Thu</th>
+                                <th>Fri</th>
+                                <th>Sat</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for week in calendar_weeks %}
+                                <tr>
+                                    {% for cell in week %}
+                                        <td class="calendar-cell {% if not cell.in_month %}outside-month{% endif %} {% if cell.is_today %}today-cell{% endif %}">
+                                            <div class="calendar-day-num">{{ cell.day }}</div>
+                                            <div>
+                                                {% if cell.in_month %}
+                                                    {% if cell.status == 'present' %}
+                                                        <span class="dot-indicator dot-present" title="Present"></span>
+                                                    {% elif cell.status == 'absent' %}
+                                                        <span class="dot-indicator dot-absent" title="Absent"></span>
+                                                    {% endif %}
+                                                {% endif %}
+                                            </div>
+                                        </td>
+                                    {% endfor %}
+                                </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+
+                <div class="d-flex flex-wrap align-items-center gap-4 small pt-1" style="color: #5F6965;">
+                    <span class="d-inline-flex align-items-center gap-2">
+                        <span class="dot-indicator dot-present"></span> Present Day
+                    </span>
+                    <span class="d-inline-flex align-items-center gap-2">
+                        <span class="dot-indicator dot-absent"></span> Absent Day
+                    </span>
+                    <span class="d-inline-flex align-items-center gap-2">
+                        <span class="d-inline-block rounded-circle" style="width: 10px; height: 10px; background-color: #174A3B;"></span> Today
+                    </span>
                 </div>
             </div>
         </div>
     </div>
-</body>
-</html>
+
+    <!-- QR Code Scanning Section -->
+    <div class="col-lg-5">
+        <div class="nu-card h-100 d-flex flex-column">
+            <div class="nu-card-header d-flex justify-content-between align-items-center">
+                <h5 class="mb-0 brand-title">QR Code Attendance</h5>
+                <span class="nu-accent-pill">Phase 4 Upcoming</span>
+            </div>
+            <div class="p-3 p-md-4 flex-grow-1 d-flex flex-column justify-content-between">
+                <div>
+                    <p class="small mb-3" style="color: #5F6965;">
+                        When an instructor starts an attendance session, you can scan the session QR code here to verify and record your presence.
+                    </p>
+                    <div class="nu-empty-box p-4 text-center">
+                        <div class="stat-icon-box stat-icon-green mx-auto mb-3">
+                            <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <rect width="5" height="5" x="3" y="3" rx="1"/><rect width="5" height="5" x="16" y="3" rx="1"/><rect width="5" height="5" x="3" y="16" rx="1"/><path d="M21 16h-3a2 2 0 0 0-2 2v3"/><path d="M21 21v.01"/><path d="M12 7v3a2 2 0 0 1-2 2H7"/><path d="M3 12h.01"/><path d="M12 3h.01"/><path d="M12 16v.01"/><path d="M16 12h1"/><path d="M21 12v.01"/><path d="M12 21v-1"/>
+                            </svg>
+                        </div>
+                        <div class="fw-semibold mb-1" style="color: #174A3B;">QR Scanner Area</div>
+                        <p class="small mb-0" style="color: #5F6965;">
+                            Camera QR scanning and faculty session validation will be activated in Phase 4. All dashboard sections remain accessible at all times.
+                        </p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Attendance History -->
+<div class="nu-card">
+    <div class="nu-card-header d-flex justify-content-between align-items-center">
+        <div>
+            <h5 class="mb-0 brand-title">Attendance History</h5>
+            <small style="color: #5F6965;">Recent recorded class sessions</small>
+        </div>
+    </div>
+    <div class="p-0">
+        {% if history %}
+            <div class="table-responsive">
+                <table class="table nu-table table-hover align-middle mb-0">
+                    <thead>
+                        <tr>
+                            <th>Date</th>
+                            <th>Status</th>
+                            <th>Session / Remarks</th>
+                            <th>Recorded At</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for item in history %}
+                            <tr>
+                                <td class="fw-medium">{{ item.date|date:"d M Y" }}</td>
+                                <td>
+                                    {% if item.status == 'PRESENT' %}
+                                        <span class="badge rounded-pill badge-present px-3 py-1">Present</span>
+                                    {% else %}
+                                        <span class="badge rounded-pill badge-absent px-3 py-1">Absent</span>
+                                    {% endif %}
+                                </td>
+                                <td>{{ item.remarks|default:"Regular Class Session" }}</td>
+                                <td class="small" style="color: #5F6965;">{{ item.marked_at|date:"d M Y, h:i A" }}</td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        {% else %}
+            <div class="p-4 text-center small" style="color: #5F6965;">
+                No attendance records found yet. Once records are added or you scan a class QR code, they will appear here.
+            </div>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}

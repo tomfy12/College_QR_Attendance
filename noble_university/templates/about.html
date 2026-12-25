@@ -1,0 +1,64 @@
+{% extends "dashboard.html" %}
+
+{% block title %}About Us – Noble University{% endblock %}
+{% block page_heading %}About Us{% endblock %}
+{% block page_subheading %}Overview of Noble University and the Student Attendance Portal{% endblock %}
+
+{% block content %}
+<div class="nu-card mb-4">
+    <div class="nu-card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <div class="d-flex align-items-center gap-3">
+            <span class="nu-crest" style="width: 42px; height: 42px; font-size: 0.9rem;">NU</span>
+            <div>
+                <h5 class="mb-0 brand-title">Noble University</h5>
+                <small style="color: #5F6965;">Junagadh, Gujarat</small>
+            </div>
+        </div>
+        <span class="nu-accent-pill">Academic Excellence</span>
+    </div>
+    <div class="p-4">
+        <p style="color: #252B29;">
+            Noble University, located in Junagadh, Gujarat, focuses on practical, career-oriented higher education across Computer Applications, Engineering, Management, and Sciences.
+        </p>
+        <p class="mb-0" style="color: #5F6965;">
+            The <strong>Student Attendance Management System</strong> gives students a centralized portal to mark attendance using verified QR sessions, monitor monthly attendance reports, view weekly timetables, inspect enrolled course details, and track fee receipts and balances.
+        </p>
+    </div>
+</div>
+
+<div class="row g-3">
+    <div class="col-md-4">
+        <div class="stat-card p-4 h-100">
+            <div class="stat-icon-box stat-icon-green mb-3">
+                <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M22 10v6M2 10l10-5 10 5-10 5z"/><path d="M6 12v5c3 3 9 3 12 0v-5"/>
+                </svg>
+            </div>
+            <h6 class="fw-bold mb-1" style="color: #174A3B;">BCA Program</h6>
+            <p class="small mb-0" style="color: #5F6965;">Structured 3-year undergraduate curriculum in software development and computing.</p>
+        </div>
+    </div>
+    <div class="col-md-4">
+        <div class="stat-card p-4 h-100">
+            <div class="stat-icon-box stat-icon-gold mb-3">
+                <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <rect width="5" height="5" x="3" y="3" rx="1"/><rect width="5" height="5" x="16" y="3" rx="1"/><rect width="5" height="5" x="3" y="16" rx="1"/><path d="M21 16h-3a2 2 0 0 0-2 2v3"/>
+                </svg>
+            </div>
+            <h6 class="fw-bold mb-1" style="color: #174A3B;">QR Attendance</h6>
+            <p class="small mb-0" style="color: #5F6965;">Fast, tamper-resistant classroom attendance verified by faculty-generated sessions.</p>
+        </div>
+    </div>
+    <div class="col-md-4">
+        <div class="stat-card p-4 h-100">
+            <div class="stat-icon-box stat-icon-green mb-3">
+                <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <rect width="18" height="18" x="3" y="3" rx="2"/><path d="M3 9h18"/><path d="M9 21V9"/>
+                </svg>
+            </div>
+            <h6 class="fw-bold mb-1" style="color: #174A3B;">Unified Portal</h6>
+            <p class="small mb-0" style="color: #5F6965;">Consistent student access to attendance, schedules, courses, and fee records.</p>
+        </div>
+    </div>
+</div>
+{% endblock %}

@@ -1,0 +1,72 @@
+<div class="sidebar-student-box d-flex align-items-center gap-2 mb-3">
+    <div class="student-avatar">
+        {{ student.full_name|slice:":1"|upper }}
+    </div>
+    <div class="min-w-0">
+        <div class="fw-semibold text-truncate">{{ student.full_name }}</div>
+        <small class="d-block text-truncate" style="color: rgba(255, 255, 255, 0.72); font-size: 0.78rem;">
+            {{ student.enrolment_number }}
+        </small>
+    </div>
+</div>
+
+<nav class="d-flex flex-column gap-1 flex-grow-1">
+    <a href="{% url 'attendance:attendance_home' %}" class="sidebar-nav-link {% if active_page == 'attendance' %}active{% endif %}">
+        <svg xmlns="http://www.w3.org/2000/svg" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect width="18" height="18" x="3" y="4" rx="2"/><path d="M16 2v4"/><path d="M8 2v4"/><path d="M3 10h18"/><path d="m9 16 2 2 4-4"/>
+        </svg>
+        <span>1. Attendance</span>
+    </a>
+
+    <a href="{% url 'academics:timetable' %}" class="sidebar-nav-link {% if active_page == 'timetable' %}active{% endif %}">
+        <svg xmlns="http://www.w3.org/2000/svg" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>
+        </svg>
+        <span>2. Time Table</span>
+    </a>
+
+    <a href="{% url 'academics:course' %}" class="sidebar-nav-link {% if active_page == 'course' %}active{% endif %}">
+        <svg xmlns="http://www.w3.org/2000/svg" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/>
+        </svg>
+        <span>3. Course Details</span>
+    </a>
+
+    <div class="sidebar-section-label">4. Fee Section</div>
+    <a href="{% url 'fees:fee_receipt' %}" class="sidebar-nav-link sidebar-sublink {% if active_page == 'fee_receipt' %}active{% endif %}">
+        <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1Z"/><path d="M8 7h8"/><path d="M8 11h8"/><path d="M8 15h5"/>
+        </svg>
+        <span>A. Fee Receipt</span>
+    </a>
+    <a href="{% url 'fees:payable_fee' %}" class="sidebar-nav-link sidebar-sublink {% if active_page == 'payable_fee' %}active{% endif %}">
+        <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect width="20" height="14" x="2" y="5" rx="2"/><line x1="2" x2="22" y1="10" y2="10"/>
+        </svg>
+        <span>B. Total Payable Fee</span>
+    </a>
+
+    <a href="{% url 'academics:contact' %}" class="sidebar-nav-link mt-1 {% if active_page == 'contact' %}active{% endif %}">
+        <svg xmlns="http://www.w3.org/2000/svg" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/>
+        </svg>
+        <span>5. Contact Us</span>
+    </a>
+
+    <a href="{% url 'academics:about' %}" class="sidebar-nav-link {% if active_page == 'about' %}active{% endif %}">
+        <svg xmlns="http://www.w3.org/2000/svg" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/>
+        </svg>
+        <span>6. About Us</span>
+    </a>
+
+    <form method="post" action="{% url 'accounts:logout' %}" class="mt-auto pt-3">
+        {% csrf_token %}
+        <button type="submit" class="sidebar-logout-btn">
+            <svg xmlns="http://www.w3.org/2000/svg" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" x2="9" y1="12" y2="12"/>
+            </svg>
+            <span>7. Logout</span>
+        </button>
+    </form>
+</nav>

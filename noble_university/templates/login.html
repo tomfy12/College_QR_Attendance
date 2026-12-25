@@ -1,14 +1,14 @@
 {% extends "base_auth.html" %}
 
 {% block title %}Student Login – Noble University{% endblock %}
-{% block subtitle %}Student Portal Login{% endblock %}
+{% block subtitle %}Student Portal Sign In{% endblock %}
 
 {% block content %}
 <form method="post" novalidate>
     {% csrf_token %}
 
     <div class="mb-3">
-        <label for="{{ form.enrolment_number.id_for_label }}" class="form-label fw-semibold">
+        <label for="{{ form.enrolment_number.id_for_label }}" class="form-label">
             {{ form.enrolment_number.label }}
         </label>
         {{ form.enrolment_number }}
@@ -18,24 +18,28 @@
     </div>
 
     <div class="mb-3">
-        <label for="{{ form.password.id_for_label }}" class="form-label fw-semibold">
-            {{ form.password.label }}
-        </label>
-        {{ form.password }}
+        <div class="d-flex justify-content-between align-items-center mb-1">
+            <label for="{{ form.password.id_for_label }}" class="form-label mb-0">
+                {{ form.password.label }}
+            </label>
+            <a href="{% url 'accounts:password_reset' %}" class="link-nu small">Forgot password?</a>
+        </div>
+        <div class="password-field-wrapper">
+            {{ form.password }}
+            {% include "partials/password_toggle_btn.html" with target_id=form.password.id_for_label %}
+        </div>
         {% if form.password.errors %}
             <div class="text-danger small mt-1">{{ form.password.errors.0 }}</div>
         {% endif %}
     </div>
 
-    <div class="d-flex justify-content-end mb-3">
-        <a href="{% url 'accounts:password_reset' %}" class="link-nu small">Forgot password?</a>
-    </div>
-
-    <button type="submit" class="btn btn-nu w-100 py-2">Login</button>
+    <button type="submit" class="btn btn-nu w-100 py-2 mt-2">Login</button>
 </form>
 
-<p class="text-center small text-muted mt-4 mb-0">
-    New student?
+<div class="auth-divider"></div>
+
+<p class="text-center small mb-0" style="color: #5F6965;">
+    New student at Noble University?
     <a href="{% url 'accounts:signup' %}" class="link-nu">Sign up here</a>
 </p>
 {% endblock %}

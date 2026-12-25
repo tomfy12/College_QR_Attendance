@@ -1,0 +1,33 @@
+{% extends "dashboard.html" %}
+
+{% block title %}Fee Receipt – Noble University{% endblock %}
+{% block page_heading %}Fee Section – Fee Receipt{% endblock %}
+{% block page_subheading %}Review completed fee transactions and official receipt details{% endblock %}
+
+{% block content %}
+<div class="nu-card">
+    <div class="nu-card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <div>
+            <h5 class="mb-0 brand-title">Fee Receipts</h5>
+            <small style="color: #5F6965;">Receipt number, payment date, amount paid, and payment details</small>
+        </div>
+        <div class="d-flex align-items-center gap-2">
+            <span class="nu-accent-pill">Phase 6 Upcoming</span>
+            <a href="{% url 'fees:payable_fee' %}" class="btn btn-nu-outline btn-sm">Total Payable Fee</a>
+        </div>
+    </div>
+    <div class="p-4">
+        <div class="nu-empty-box p-4 text-center">
+            <div class="stat-icon-box stat-icon-gold mx-auto mb-3">
+                <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1Z"/><path d="M8 7h8"/><path d="M8 11h8"/><path d="M8 15h5"/>
+                </svg>
+            </div>
+            <h6 class="fw-bold mb-1" style="color: #252B29;">Fee Receipts Module Ready for Phase 6</h6>
+            <p class="small mb-0" style="color: #5F6965;">
+                Your payment receipts and transaction history will be connected to PostgreSQL in Phase 6.
+            </p>
+        </div>
+    </div>
+</div>
+{% endblock %}

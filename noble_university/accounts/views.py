@@ -1,3 +1,5 @@
+from functools import wraps
+
 from django.contrib import messages
 from django.contrib.auth import authenticate, login, logout
 from django.contrib.auth.models import User
@@ -7,6 +9,18 @@ from django.views.decorators.http import require_POST
 
 from .forms import StudentLoginForm, StudentSignUpForm
 from .models import Student
+
+
+def student_login_required(view_func):
+    @wraps(view_func)
+    def wrapper(request, *args, **kwargs):
+        if not request.user.is_authenticated or not hasattr(
+            request.user, "student_profile"
+        ):
+            return redirect("accounts:login")
+        return view_func(request, *args, **kwargs)
+
+    return wrapper
 
 
 def home_view(request):

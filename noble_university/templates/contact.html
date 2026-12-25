@@ -1,0 +1,62 @@
+{% extends "dashboard.html" %}
+
+{% block title %}Contact Us – Noble University{% endblock %}
+{% block page_heading %}Contact Us{% endblock %}
+{% block page_subheading %}University campus address, academic offices, and student support{% endblock %}
+
+{% block content %}
+<div class="row g-4">
+    <div class="col-md-6">
+        <div class="nu-card h-100">
+            <div class="nu-card-header d-flex align-items-center gap-2">
+                <span class="stat-icon-box stat-icon-green" style="width: 34px; height: 34px;">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/>
+                    </svg>
+                </span>
+                <h5 class="mb-0 brand-title">Campus Address</h5>
+            </div>
+            <div class="p-4">
+                <p class="fw-bold mb-2" style="color: #252B29;">Noble University</p>
+                <p class="mb-3" style="color: #5F6965;">
+                    Parth Vatika, Junagadh–Bhesan Road,<br>
+                    Via Vadal, Bamangam, Junagadh – 362310,<br>
+                    Gujarat, India
+                </p>
+                <div class="p-3 rounded-3" style="background-color: #F6F7F3; border: 1px solid #E5E8E3;">
+                    <div class="small fw-semibold" style="color: #174A3B;">Campus Office Hours</div>
+                    <div class="small" style="color: #5F6965;">Monday to Saturday, 9:00 AM – 5:00 PM</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-md-6">
+        <div class="nu-card h-100">
+            <div class="nu-card-header d-flex align-items-center gap-2">
+                <span class="stat-icon-box stat-icon-gold" style="width: 34px; height: 34px;">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/>
+                    </svg>
+                </span>
+                <h5 class="mb-0 brand-title">Academic &amp; Student Support</h5>
+            </div>
+            <div class="p-4">
+                <div class="mb-3 pb-3 border-bottom" style="border-color: #E5E8E3 !important;">
+                    <div class="small fw-semibold" style="color: #5F6965;">Admissions &amp; General Inquiry</div>
+                    <div class="fw-semibold">+91 98240 00000</div>
+                </div>
+                <div class="mb-3 pb-3 border-bottom" style="border-color: #E5E8E3 !important;">
+                    <div class="small fw-semibold" style="color: #5F6965;">Student Helpdesk Email</div>
+                    <div class="fw-semibold">support@nobleuniversity.edu.in</div>
+                </div>
+                <div class="mb-3">
+                    <div class="small fw-semibold" style="color: #5F6965;">Examination &amp; Attendance Cell</div>
+                    <div class="fw-semibold">academics@nobleuniversity.edu.in</div>
+                </div>
+                <span class="nu-accent-pill">Sample Academic Directory</span>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

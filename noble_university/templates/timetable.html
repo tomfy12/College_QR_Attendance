@@ -1,0 +1,30 @@
+{% extends "dashboard.html" %}
+
+{% block title %}Time Table – Noble University{% endblock %}
+{% block page_heading %}Weekly Time Table{% endblock %}
+{% block page_subheading %}View your class schedule, timings, and assigned classrooms{% endblock %}
+
+{% block content %}
+<div class="nu-card">
+    <div class="nu-card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <div>
+            <h5 class="mb-0 brand-title">Class Schedule</h5>
+            <small style="color: #5F6965;">Monday – Saturday academic timetable</small>
+        </div>
+        <span class="nu-accent-pill">Phase 5 Upcoming</span>
+    </div>
+    <div class="p-4">
+        <div class="nu-empty-box p-4 text-center">
+            <div class="stat-icon-box stat-icon-gold mx-auto mb-3">
+                <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>
+                </svg>
+            </div>
+            <h6 class="fw-bold mb-1" style="color: #252B29;">Timetable Module Ready for Phase 5</h6>
+            <p class="small mb-0" style="color: #5F6965;">
+                Your weekly schedule with Day, Subject, Start Time, End Time, and Classroom details will be connected to PostgreSQL in Phase 5.
+            </p>
+        </div>
+    </div>
+</div>
+{% endblock %}

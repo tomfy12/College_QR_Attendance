@@ -34,6 +34,13 @@ class StudentAuthTests(TestCase):
 
         self.assertContains(login_response, "Enrolment Number")
         self.assertContains(signup_response, "Confirm Password")
+        self.assertContains(login_response, "password_toggle.js")
+        self.assertContains(login_response, 'data-target="id_password"')
+        self.assertContains(login_response, "icon-eye")
+        self.assertContains(login_response, "icon-eye-off")
+        self.assertContains(signup_response, "password_toggle.js")
+        self.assertContains(signup_response, 'data-target="id_password"')
+        self.assertContains(signup_response, 'data-target="id_confirm_password"')
 
     def test_signup_validations_unique_enrolment_unique_email_and_password_hash(self):
         payload = {
@@ -189,6 +196,9 @@ class StudentAuthTests(TestCase):
         # Follow initial token redirect to Django's set-password session step
         confirm_page = self.client.get(reset_path, follow=True, HTTP_HOST="localhost")
         self.assertEqual(confirm_page.status_code, 200)
+        self.assertContains(confirm_page, "password_toggle.js")
+        self.assertContains(confirm_page, 'data-target="id_new_password1"')
+        self.assertContains(confirm_page, 'data-target="id_new_password2"')
         confirm_url = confirm_page.request["PATH_INFO"]
 
         set_pw_res = self.client.post(

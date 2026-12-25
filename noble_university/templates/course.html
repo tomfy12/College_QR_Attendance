@@ -1,0 +1,30 @@
+{% extends "dashboard.html" %}
+
+{% block title %}Course Details – Noble University{% endblock %}
+{% block page_heading %}Course Details{% endblock %}
+{% block page_subheading %}Academic program overview, semester, and enrolled subjects{% endblock %}
+
+{% block content %}
+<div class="nu-card">
+    <div class="nu-card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <div>
+            <h5 class="mb-0 brand-title">Program &amp; Subject Information</h5>
+            <small style="color: #5F6965;">Enrolled degree structure and syllabus outline</small>
+        </div>
+        <span class="nu-accent-pill">Phase 5 Upcoming</span>
+    </div>
+    <div class="p-4">
+        <div class="nu-empty-box p-4 text-center">
+            <div class="stat-icon-box stat-icon-green mx-auto mb-3">
+                <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/>
+                </svg>
+            </div>
+            <h6 class="fw-bold mb-1" style="color: #252B29;">Course Catalog Ready for Phase 5</h6>
+            <p class="small mb-0" style="color: #5F6965;">
+                Your course name, duration, semester, subject list, and academic overview will be loaded from PostgreSQL in Phase 5.
+            </p>
+        </div>
+    </div>
+</div>
+{% endblock %}

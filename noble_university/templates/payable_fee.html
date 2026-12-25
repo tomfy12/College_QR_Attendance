@@ -1,0 +1,33 @@
+{% extends "dashboard.html" %}
+
+{% block title %}Total Payable Fee – Noble University{% endblock %}
+{% block page_heading %}Fee Section – Total Payable Fee{% endblock %}
+{% block page_subheading %}Track total course fee, paid amount, and remaining balance{% endblock %}
+
+{% block content %}
+<div class="nu-card">
+    <div class="nu-card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <div>
+            <h5 class="mb-0 brand-title">Payable Fee Summary</h5>
+            <small style="color: #5F6965;">Total fee structure and remaining balance</small>
+        </div>
+        <div class="d-flex align-items-center gap-2">
+            <span class="nu-accent-pill">Phase 6 Upcoming</span>
+            <a href="{% url 'fees:fee_receipt' %}" class="btn btn-nu-outline btn-sm">Fee Receipts</a>
+        </div>
+    </div>
+    <div class="p-4">
+        <div class="nu-empty-box p-4 text-center">
+            <div class="stat-icon-box stat-icon-green mx-auto mb-3">
+                <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <rect width="20" height="14" x="2" y="5" rx="2"/><line x1="2" x2="22" y1="10" y2="10"/>
+                </svg>
+            </div>
+            <h6 class="fw-bold mb-1" style="color: #252B29;">Payable Fee Module Ready for Phase 6</h6>
+            <p class="small mb-0" style="color: #5F6965;">
+                Your total course fee, amount already paid, and remaining balance calculations will be connected in Phase 6.
+            </p>
+        </div>
+    </div>
+</div>
+{% endblock %}

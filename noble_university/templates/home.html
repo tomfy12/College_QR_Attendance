@@ -4,12 +4,16 @@
 {% block subtitle %}Student Attendance Management System{% endblock %}
 
 {% block content %}
-<p class="text-center text-secondary mb-4">
-    Access your attendance records, timetable, course details, and fee information in one place.
+<div class="text-center mb-3">
+    <span class="nu-accent-pill">Academic Student Portal</span>
+</div>
+
+<p class="text-center small mb-4" style="color: #5F6965;">
+    Access your attendance overview, weekly timetable, course details, and fee information from one unified university portal.
 </p>
 
 <div class="d-grid gap-2">
     <a href="{% url 'accounts:login' %}" class="btn btn-nu py-2">Student Login</a>
-    <a href="{% url 'accounts:signup' %}" class="btn btn-outline-success py-2 fw-semibold">New Student Sign Up</a>
+    <a href="{% url 'accounts:signup' %}" class="btn btn-nu-outline py-2">New Student Sign Up</a>
 </div>
 {% endblock %}
