@@ -10,6 +10,14 @@ class Student(models.Model):
     )
     enrolment_number = models.CharField(max_length=30, unique=True)
     full_name = models.CharField(max_length=120)
+    course = models.ForeignKey(
+        "academics.Course",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="students",
+    )
+    semester = models.PositiveSmallIntegerField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
