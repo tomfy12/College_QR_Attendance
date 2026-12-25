@@ -5,26 +5,98 @@
 {% block page_subheading %}View your class schedule, timings, and assigned classrooms{% endblock %}
 
 {% block content %}
-<div class="nu-card">
-    <div class="nu-card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
-        <div>
-            <h5 class="mb-0 brand-title">Class Schedule</h5>
-            <small style="color: #5F6965;">Monday – Saturday academic timetable</small>
-        </div>
-        <span class="nu-accent-pill">Phase 5 Upcoming</span>
-    </div>
-    <div class="p-4">
-        <div class="nu-empty-box p-4 text-center">
+{% if not course %}
+    <div class="nu-card">
+        <div class="p-4 p-md-5 text-center">
             <div class="stat-icon-box stat-icon-gold mx-auto mb-3">
                 <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                    <circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>
+                    <circle cx="12" cy="12" r="10"/><line x1="12" x2="12" y1="8" y2="12"/><line x1="12" x2="12.01" y1="16" y2="16"/>
                 </svg>
             </div>
-            <h6 class="fw-bold mb-1" style="color: #252B29;">Timetable Module Ready for Phase 5</h6>
-            <p class="small mb-0" style="color: #5F6965;">
-                Your weekly schedule with Day, Subject, Start Time, End Time, and Classroom details will be connected to PostgreSQL in Phase 5.
+            <h5 class="brand-title mb-2">No Course Assigned Yet</h5>
+            <p class="small mb-0 mx-auto" style="color: #5F6965; max-width: 460px;">
+                Your student profile has not been assigned to a course yet. Please contact the academic office or administrator to assign your course and semester.
             </p>
         </div>
     </div>
-</div>
+{% else %}
+    <div class="nu-card mb-4">
+        <div class="nu-card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
+            <div>
+                <h5 class="mb-0 brand-title">{{ course.code }} – Weekly Class Schedule</h5>
+                <small style="color: #5F6965;">
+                    {{ course.name }}{% if semester %} · Semester {{ semester }}{% endif %}
+                </small>
+            </div>
+            <span class="nu-accent-pill">Monday – Saturday</span>
+        </div>
+
+        {% if timetable_slots %}
+            <!-- Desktop & Tablet Table -->
+            <div class="d-none d-md-block">
+                <div class="table-responsive">
+                    <table class="table nu-table table-hover align-middle mb-0">
+                        <thead>
+                            <tr>
+                                <th>Day</th>
+                                <th>Subject</th>
+                                <th>Start Time</th>
+                                <th>End Time</th>
+                                <th>Classroom</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for slot in timetable_slots %}
+                                <tr>
+                                    <td>
+                                        <span class="badge rounded-pill px-3 py-1" style="background-color: #E9F0ED; color: #174A3B; border: 1px solid rgba(23, 74, 59, 0.2);">
+                                            {{ slot.get_day_of_week_display }}
+                                        </span>
+                                    </td>
+                                    <td>
+                                        <div class="fw-semibold">{{ slot.subject.name }}</div>
+                                        <small style="color: #5F6965;">{{ slot.subject.code }} · Sem {{ slot.subject.semester }}</small>
+                                    </td>
+                                    <td class="fw-medium">{{ slot.start_time|time:"h:i A" }}</td>
+                                    <td class="fw-medium">{{ slot.end_time|time:"h:i A" }}</td>
+                                    <td>
+                                        <span class="nu-accent-pill">{{ slot.classroom }}</span>
+                                    </td>
+                                </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- Mobile Responsive Day Cards -->
+            <div class="d-md-none p-3 d-flex flex-column gap-3">
+                {% for day_name, day_slots in grouped_days %}
+                    <div class="rounded-3 overflow-hidden" style="border: 1px solid #E5E8E3;">
+                        <div class="px-3 py-2 fw-bold small" style="background-color: #F6F7F3; color: #174A3B; border-bottom: 1px solid #E5E8E3;">
+                            {{ day_name }}
+                        </div>
+                        <div class="divide-y">
+                            {% for slot in day_slots %}
+                                <div class="p-3 {% if not forloop.last %}border-bottom{% endif %}" style="border-color: #E5E8E3 !important;">
+                                    <div class="d-flex justify-content-between align-items-start gap-2 mb-1">
+                                        <div class="fw-semibold" style="color: #252B29;">{{ slot.subject.name }}</div>
+                                        <span class="nu-accent-pill flex-shrink-0">{{ slot.classroom }}</span>
+                                    </div>
+                                    <div class="small" style="color: #5F6965;">
+                                        {{ slot.subject.code }} · {{ slot.start_time|time:"h:i A" }} – {{ slot.end_time|time:"h:i A" }}
+                                    </div>
+                                </div>
+                            {% endfor %}
+                        </div>
+                    </div>
+                {% endfor %}
+            </div>
+        {% else %}
+            <div class="p-4 text-center small" style="color: #5F6965;">
+                No timetable classes have been scheduled yet for {{ course.code }}{% if semester %} (Semester {{ semester }}){% endif %}.
+            </div>
+        {% endif %}
+    </div>
+{% endif %}
 {% endblock %}

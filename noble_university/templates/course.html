@@ -5,26 +5,106 @@
 {% block page_subheading %}Academic program overview, semester, and enrolled subjects{% endblock %}
 
 {% block content %}
-<div class="nu-card">
-    <div class="nu-card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
-        <div>
-            <h5 class="mb-0 brand-title">Program &amp; Subject Information</h5>
-            <small style="color: #5F6965;">Enrolled degree structure and syllabus outline</small>
-        </div>
-        <span class="nu-accent-pill">Phase 5 Upcoming</span>
-    </div>
-    <div class="p-4">
-        <div class="nu-empty-box p-4 text-center">
+{% if not course %}
+    <div class="nu-card">
+        <div class="p-4 p-md-5 text-center">
             <div class="stat-icon-box stat-icon-green mx-auto mb-3">
                 <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                     <path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/>
                 </svg>
             </div>
-            <h6 class="fw-bold mb-1" style="color: #252B29;">Course Catalog Ready for Phase 5</h6>
-            <p class="small mb-0" style="color: #5F6965;">
-                Your course name, duration, semester, subject list, and academic overview will be loaded from PostgreSQL in Phase 5.
+            <h5 class="brand-title mb-2">No Course Assigned Yet</h5>
+            <p class="small mb-0 mx-auto" style="color: #5F6965; max-width: 460px;">
+                Your student profile has not been assigned to a course yet. Please contact the academic office or administrator to assign your program and semester.
             </p>
         </div>
     </div>
-</div>
+{% else %}
+    <!-- Course Overview Card -->
+    <div class="nu-card mb-4">
+        <div class="nu-card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
+            <div>
+                <h5 class="mb-0 brand-title">{{ course.name }}</h5>
+                <small style="color: #5F6965;">Program Code: {{ course.code }}</small>
+            </div>
+            <span class="nu-accent-pill">
+                {% if semester %}Semester {{ semester }}{% else %}All Semesters{% endif %}
+            </span>
+        </div>
+        <div class="p-4">
+            <div class="row g-3 mb-4">
+                <div class="col-sm-4">
+                    <div class="p-3 rounded-3 h-100" style="background-color: #F6F7F3; border: 1px solid #E5E8E3;">
+                        <div class="small fw-semibold" style="color: #5F6965;">Course Name</div>
+                        <div class="fw-bold mt-1" style="color: #174A3B;">{{ course.name }}</div>
+                    </div>
+                </div>
+                <div class="col-sm-4">
+                    <div class="p-3 rounded-3 h-100" style="background-color: #F6F7F3; border: 1px solid #E5E8E3;">
+                        <div class="small fw-semibold" style="color: #5F6965;">Course Duration</div>
+                        <div class="fw-bold mt-1" style="color: #174A3B;">
+                            {{ course.duration_years }} Year{% if course.duration_years != 1 %}s{% endif %}
+                        </div>
+                    </div>
+                </div>
+                <div class="col-sm-4">
+                    <div class="p-3 rounded-3 h-100" style="background-color: #F6F7F3; border: 1px solid #E5E8E3;">
+                        <div class="small fw-semibold" style="color: #5F6965;">Current Semester</div>
+                        <div class="fw-bold mt-1" style="color: #174A3B;">
+                            {% if semester %}Semester {{ semester }}{% else %}Not specified{% endif %}
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div>
+                <h6 class="fw-bold mb-2" style="color: #252B29;">Course Information</h6>
+                <p class="mb-0" style="color: #5F6965;">
+                    {{ course.description|default:"Academic program details are managed by Noble University." }}
+                </p>
+            </div>
+        </div>
+    </div>
+
+    <!-- Subject List Card -->
+    <div class="nu-card">
+        <div class="nu-card-header d-flex justify-content-between align-items-center">
+            <div>
+                <h5 class="mb-0 brand-title">Subject List</h5>
+                <small style="color: #5F6965;">
+                    Subjects for {{ course.code }}{% if semester %} · Semester {{ semester }}{% endif %}
+                </small>
+            </div>
+            <span class="badge rounded-pill badge-present px-3 py-1">{{ subjects|length }} Subject{{ subjects|length|pluralize }}</span>
+        </div>
+        <div class="p-0">
+            {% if subjects %}
+                <div class="table-responsive">
+                    <table class="table nu-table table-hover align-middle mb-0">
+                        <thead>
+                            <tr>
+                                <th>Subject Code</th>
+                                <th>Subject Name</th>
+                                <th>Semester</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for subject in subjects %}
+                                <tr>
+                                    <td class="fw-semibold" style="color: #174A3B;">{{ subject.code }}</td>
+                                    <td class="fw-medium">{{ subject.name }}</td>
+                                    <td><span class="nu-accent-pill">Semester {{ subject.semester }}</span></td>
+                                </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            {% else %}
+                <div class="p-4 text-center small" style="color: #5F6965;">
+                    No subjects are listed for this course and semester yet.
+                </div>
+            {% endif %}
+        </div>
+    </div>
+{% endif %}
 {% endblock %}
