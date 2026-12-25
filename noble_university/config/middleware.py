@@ -1,11 +1,30 @@
 import time
+from functools import wraps
 
 from django.conf import settings
 from django.contrib.sessions.backends.base import UpdateError
 from django.contrib.sessions.exceptions import SessionInterrupted
 from django.contrib.sessions.middleware import SessionMiddleware
+from django.middleware.csrf import (
+    CSRF_TOKEN_LENGTH,
+    CsrfViewMiddleware,
+    _check_token_format,
+    _unmask_cipher_token,
+    get_token,
+)
 from django.utils.cache import patch_vary_headers
 from django.utils.http import http_date
+
+
+def ensure_portal_csrf_cookie(view_func):
+    """Ensure the active portal's CSRF cookie is set without bypassing PortalCsrfMiddleware."""
+
+    @wraps(view_func)
+    def wrapper(request, *args, **kwargs):
+        get_token(request)
+        return view_func(request, *args, **kwargs)
+
+    return wrapper
 
 
 class PortalSessionMiddleware(SessionMiddleware):
@@ -76,3 +95,41 @@ class PortalSessionMiddleware(SessionMiddleware):
         if need_vary_cookie:
             patch_vary_headers(response, ("Cookie",))
         return response
+
+
+class PortalCsrfMiddleware(CsrfViewMiddleware):
+    """Keep student and faculty/staff portal CSRF cookies separate."""
+
+    def _get_cookie_name(self, request):
+        if request.path.startswith("/attendance/faculty/"):
+            return getattr(settings, "STAFF_CSRF_COOKIE_NAME", "staff_csrftoken")
+        return settings.CSRF_COOKIE_NAME
+
+    def _get_secret(self, request):
+        if settings.CSRF_USE_SESSIONS:
+            return super()._get_secret(request)
+        cookie_name = self._get_cookie_name(request)
+        try:
+            csrf_secret = request.COOKIES[cookie_name]
+        except KeyError:
+            return None
+        _check_token_format(csrf_secret)
+        if len(csrf_secret) == CSRF_TOKEN_LENGTH:
+            csrf_secret = _unmask_cipher_token(csrf_secret)
+        return csrf_secret
+
+    def _set_csrf_cookie(self, request, response):
+        if settings.CSRF_USE_SESSIONS:
+            return super()._set_csrf_cookie(request, response)
+        cookie_name = self._get_cookie_name(request)
+        response.set_cookie(
+            cookie_name,
+            request.META["CSRF_COOKIE"],
+            max_age=settings.CSRF_COOKIE_AGE,
+            domain=settings.CSRF_COOKIE_DOMAIN,
+            path=settings.CSRF_COOKIE_PATH,
+            secure=settings.CSRF_COOKIE_SECURE,
+            httponly=settings.CSRF_COOKIE_HTTPONLY,
+            samesite=settings.CSRF_COOKIE_SAMESITE,
+        )
+        patch_vary_headers(response, ("Cookie",))

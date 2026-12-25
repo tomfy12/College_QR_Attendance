@@ -308,18 +308,54 @@ class StudentAuthTests(TestCase):
             logout_res, reverse("accounts:login"), fetch_redirect_response=False
         )
 
-        # Faculty login page sends no-store cache control, sets csrftoken, and logs in cleanly
+        # Faculty login page sends no-store cache control, sets staff_csrftoken, and logs in cleanly
         get_faculty_login = csrf_client.get(
             reverse("attendance:faculty_login"), HTTP_HOST="localhost"
         )
         self.assertEqual(get_faculty_login.status_code, 200)
         self.assertIn("no-store", get_faculty_login.headers.get("Cache-Control", ""))
-        self.assertIn("csrftoken", get_faculty_login.cookies)
+        self.assertIn(settings.STAFF_CSRF_COOKIE_NAME, get_faculty_login.cookies)
+        initial_staff_cookie = get_faculty_login.cookies[settings.STAFF_CSRF_COOKIE_NAME].value
         faculty_token = re.search(
             r'name="csrfmiddlewaretoken"\s+value="([^"]+)"',
             get_faculty_login.content.decode("utf-8"),
         ).group(1)
 
+        # Invalid CSRF token on staff login must be rejected with 403
+        bad_faculty_post = csrf_client.post(
+            reverse("attendance:faculty_login"),
+            data={
+                "csrfmiddlewaretoken": "invalid-csrf-token-value",
+                "username": "csrf_faculty",
+                "password": "StrongPassword#2026",
+            },
+            HTTP_HOST="localhost",
+        )
+        self.assertEqual(bad_faculty_post.status_code, 403)
+
+        # Student login in another tab rotates student csrftoken without breaking open staff login tab
+        get_student_again = csrf_client.get(reverse("accounts:login"), HTTP_HOST="localhost")
+        student_token_2 = re.search(
+            r'name="csrfmiddlewaretoken"\s+value="([^"]+)"',
+            get_student_again.content.decode("utf-8"),
+        ).group(1)
+        student_login_2 = csrf_client.post(
+            reverse("accounts:login"),
+            data={
+                "csrfmiddlewaretoken": student_token_2,
+                "enrolment_number": "NU2024BCA004",
+                "password": "StrongPassword#2026",
+            },
+            HTTP_HOST="localhost",
+        )
+        self.assertEqual(student_login_2.status_code, 302)
+        student_dash_2 = csrf_client.get(reverse("attendance:attendance_home"), HTTP_HOST="localhost")
+        student_logout_token = re.search(
+            r'name="csrfmiddlewaretoken"\s+value="([^"]+)"',
+            student_dash_2.content.decode("utf-8"),
+        ).group(1)
+
+        # Now submit the previously opened staff login form -> succeeds and rotates staff_csrftoken
         post_faculty_login = csrf_client.post(
             reverse("attendance:faculty_login"),
             data={
@@ -333,6 +369,31 @@ class StudentAuthTests(TestCase):
             post_faculty_login,
             reverse("attendance:faculty_dashboard"),
             fetch_redirect_response=False,
+        )
+        rotated_staff_cookie = post_faculty_login.cookies[settings.STAFF_CSRF_COOKIE_NAME].value
+        self.assertNotEqual(rotated_staff_cookie, initial_staff_cookie)
+
+        # Old pre-login staff token cannot be replayed after login rotation
+        replay_res = csrf_client.post(
+            reverse("attendance:faculty_logout"),
+            data={"csrfmiddlewaretoken": faculty_token},
+            HTTP_HOST="localhost",
+        )
+        self.assertEqual(replay_res.status_code, 403)
+
+        # Student logout with student's pre-staff-login token still succeeds (isolated CSRF & sessions)
+        student_logout_2 = csrf_client.post(
+            reverse("accounts:logout"),
+            data={"csrfmiddlewaretoken": student_logout_token},
+            HTTP_HOST="localhost",
+        )
+        self.assertRedirects(
+            student_logout_2, reverse("accounts:login"), fetch_redirect_response=False
+        )
+        # Faculty remains logged in on isolated staff_sessionid
+        self.assertEqual(
+            csrf_client.get(reverse("attendance:faculty_dashboard"), HTTP_HOST="localhost").status_code,
+            200,
         )
 
 

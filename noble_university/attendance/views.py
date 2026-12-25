@@ -12,12 +12,12 @@ from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.cache import never_cache
-from django.views.decorators.csrf import ensure_csrf_cookie
 from django.views.decorators.http import require_POST
 
 from academics.models import Subject
 from accounts.models import Student
 from accounts.views import student_login_required
+from config.middleware import ensure_portal_csrf_cookie
 
 from .models import Attendance, QRSession
 from .qr_utils import (
@@ -291,7 +291,7 @@ def scan_qr_attendance(request):
 
 
 @never_cache
-@ensure_csrf_cookie
+@ensure_portal_csrf_cookie
 def faculty_login_view(request):
     if request.user.is_authenticated and request.user.is_staff:
         return redirect("attendance:faculty_dashboard")
