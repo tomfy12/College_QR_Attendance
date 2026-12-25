@@ -1,13 +1,15 @@
-from datetime import date
+from datetime import date, timedelta
 
 from django.contrib.auth.models import User
 from django.test import TestCase
 from django.urls import reverse
 from django.utils import timezone
 
+from academics.models import Course, Subject
 from accounts.models import Student
 
-from .models import Attendance
+from .models import Attendance, QRSession
+from .qr_utils import generate_qr_base64, generate_session_token
 
 
 class StudentDashboardTests(TestCase):
@@ -78,3 +80,142 @@ class StudentDashboardTests(TestCase):
         self.assertContains(res, "dot-absent")
         self.assertContains(res, "Python Programming")
         self.assertContains(res, "Operating Systems")
+
+
+class QRAttendanceBackendTests(TestCase):
+    def setUp(self):
+        self.course = Course.objects.create(
+            code="BCA",
+            name="Bachelor of Computer Applications",
+            duration_years=3,
+        )
+        self.subject = Subject.objects.create(
+            course=self.course,
+            code="BCA501",
+            name="Python & Django",
+            semester=5,
+        )
+        self.faculty_user = User.objects.create_user(
+            username="faculty1",
+            email="faculty1@nobleuniversity.edu.in",
+            password="FacultyPassword#2026",
+            is_staff=True,
+        )
+        self.student_user = User.objects.create_user(
+            username="NU2024BCA020",
+            email="student20@example.com",
+            password="StudentPassword#2026",
+        )
+        self.student = Student.objects.create(
+            user=self.student_user,
+            enrolment_number="NU2024BCA020",
+            full_name="Meera Desai",
+        )
+
+    def test_qr_utils_generate_token_and_base64_png(self):
+        token = generate_session_token()
+        self.assertTrue(len(token) >= 20)
+        data_uri = generate_qr_base64(token)
+        self.assertTrue(data_uri.startswith("data:image/png;base64,"))
+
+    def test_student_cannot_access_faculty_dashboard_or_create_session(self):
+        self.client.force_login(self.student_user)
+        res = self.client.get(reverse("attendance:faculty_dashboard"), HTTP_HOST="localhost")
+        self.assertRedirects(
+            res, reverse("attendance:faculty_login"), fetch_redirect_response=False
+        )
+
+    def test_faculty_can_generate_and_close_qr_session(self):
+        self.client.force_login(self.faculty_user)
+        create_res = self.client.post(
+            reverse("attendance:faculty_dashboard"),
+            data={"subject_id": self.subject.id, "duration_minutes": 5},
+            HTTP_HOST="localhost",
+        )
+        self.assertEqual(create_res.status_code, 302)
+        session = QRSession.objects.get(subject=self.subject)
+        self.assertTrue(session.is_valid())
+
+        close_res = self.client.post(
+            reverse("attendance:faculty_dashboard"),
+            data={"action": "close", "session_id": session.id},
+            HTTP_HOST="localhost",
+        )
+        self.assertEqual(close_res.status_code, 302)
+        session.refresh_from_db()
+        self.assertFalse(session.is_valid())
+
+    def test_scan_qr_backend_validation_and_duplicate_prevention(self):
+        active_session = QRSession.objects.create(
+            subject=self.subject,
+            created_by=self.faculty_user,
+            token=generate_session_token(),
+            expires_at=timezone.now() + timedelta(minutes=5),
+            is_active=True,
+        )
+        expired_session = QRSession.objects.create(
+            subject=self.subject,
+            created_by=self.faculty_user,
+            token=generate_session_token(),
+            expires_at=timezone.now() - timedelta(minutes=1),
+            is_active=True,
+        )
+
+        # Unauthenticated student is redirected
+        anon_scan = self.client.post(
+            reverse("attendance:scan_qr"),
+            data={"token": active_session.token},
+            HTTP_HOST="localhost",
+        )
+        self.assertEqual(anon_scan.status_code, 302)
+
+        self.client.force_login(self.student_user)
+
+        # Empty token
+        empty_res = self.client.post(
+            reverse("attendance:scan_qr"),
+            data={"token": ""},
+            HTTP_HOST="localhost",
+        )
+        self.assertEqual(empty_res.status_code, 400)
+
+        # Unknown token
+        unknown_res = self.client.post(
+            reverse("attendance:scan_qr"),
+            data={"token": "nonexistent-token"},
+            HTTP_HOST="localhost",
+        )
+        self.assertEqual(unknown_res.status_code, 404)
+
+        # Expired session
+        expired_res = self.client.post(
+            reverse("attendance:scan_qr"),
+            data={"token": expired_session.token},
+            HTTP_HOST="localhost",
+        )
+        self.assertEqual(expired_res.status_code, 400)
+
+        # Valid scan marks attendance
+        valid_res = self.client.post(
+            reverse("attendance:scan_qr"),
+            data={"token": active_session.token},
+            HTTP_HOST="localhost",
+        )
+        self.assertEqual(valid_res.status_code, 201)
+        self.assertEqual(
+            Attendance.objects.filter(student=self.student, session=active_session).count(),
+            1,
+        )
+
+        # Duplicate scan is rejected safely without creating another row
+        dup_res = self.client.post(
+            reverse("attendance:scan_qr"),
+            data={"token": active_session.token},
+            HTTP_HOST="localhost",
+        )
+        self.assertEqual(dup_res.status_code, 200)
+        self.assertEqual(dup_res.json()["status"], "info")
+        self.assertEqual(
+            Attendance.objects.filter(student=self.student, session=active_session).count(),
+            1,
+        )

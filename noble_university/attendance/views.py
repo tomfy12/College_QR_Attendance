@@ -1,12 +1,31 @@
 import calendar
-from datetime import date
+import json
+from datetime import date, timedelta
+from functools import wraps
 
-from django.shortcuts import render
+from django.contrib import messages
+from django.contrib.auth import authenticate, login, logout
+from django.db import IntegrityError, transaction
+from django.http import JsonResponse
+from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
+from django.views.decorators.http import require_POST
 
+from academics.models import Subject
 from accounts.views import student_login_required
 
-from .models import Attendance
+from .models import Attendance, QRSession
+from .qr_utils import generate_qr_base64, generate_session_token
+
+
+def faculty_required(view_func):
+    @wraps(view_func)
+    def wrapper(request, *args, **kwargs):
+        if not request.user.is_authenticated or not request.user.is_staff:
+            return redirect("attendance:faculty_login")
+        return view_func(request, *args, **kwargs)
+
+    return wrapper
 
 
 def _parse_month_year(request, today):
@@ -31,9 +50,10 @@ def _adjacent_months(month, year):
 def attendance_home(request):
     student = request.user.student_profile
     today = timezone.localdate()
+    now = timezone.now()
     month, year = _parse_month_year(request, today)
 
-    records = Attendance.objects.filter(student=student)
+    records = Attendance.objects.filter(student=student).select_related("subject")
     total_present = records.filter(status=Attendance.STATUS_PRESENT).count()
     total_absent = records.filter(status=Attendance.STATUS_ABSENT).count()
     total_classes = total_present + total_absent
@@ -44,7 +64,6 @@ def attendance_home(request):
     month_records = records.filter(date__year=year, date__month=month)
     day_status_map = {}
     for record in month_records:
-        # Mark a day present if any session on that date was attended; otherwise absent.
         if record.status == Attendance.STATUS_PRESENT:
             day_status_map[record.date] = "present"
         elif record.date not in day_status_map:
@@ -68,6 +87,17 @@ def attendance_home(request):
 
     prev_month, prev_year, next_month, next_year = _adjacent_months(month, year)
 
+    active_session = (
+        QRSession.objects.filter(is_active=True, expires_at__gt=now)
+        .select_related("subject")
+        .first()
+    )
+    already_marked_active = False
+    if active_session is not None:
+        already_marked_active = Attendance.objects.filter(
+            student=student, session=active_session
+        ).exists()
+
     context = {
         "student": student,
         "active_page": "attendance",
@@ -83,5 +113,193 @@ def attendance_home(request):
         "next_year": next_year,
         "calendar_weeks": calendar_weeks,
         "history": records[:20],
+        "active_session": active_session,
+        "already_marked_active": already_marked_active,
     }
     return render(request, "attendance.html", context)
+
+
+@student_login_required
+@require_POST
+def scan_qr_attendance(request):
+    student = request.user.student_profile
+
+    token = ""
+    if request.content_type == "application/json":
+        try:
+            payload = json.loads(request.body.decode("utf-8"))
+            token = str(payload.get("token", "")).strip()
+        except (ValueError, UnicodeDecodeError):
+            return JsonResponse(
+                {"status": "error", "message": "Invalid QR request payload."},
+                status=400,
+            )
+    else:
+        token = request.POST.get("token", "").strip()
+
+    if not token:
+        return JsonResponse(
+            {"status": "error", "message": "QR code is empty or unreadable."},
+            status=400,
+        )
+
+    session = QRSession.objects.select_related("subject").filter(token=token).first()
+    if session is None:
+        return JsonResponse(
+            {"status": "error", "message": "Invalid QR code. Session not found."},
+            status=404,
+        )
+
+    if not session.is_valid():
+        return JsonResponse(
+            {
+                "status": "error",
+                "message": "This QR code has expired or the session was closed.",
+            },
+            status=400,
+        )
+
+    if Attendance.objects.filter(student=student, session=session).exists():
+        return JsonResponse(
+            {
+                "status": "info",
+                "message": f"Attendance is already recorded for {session.subject.name}.",
+            },
+            status=200,
+        )
+
+    try:
+        with transaction.atomic():
+            Attendance.objects.create(
+                student=student,
+                subject=session.subject,
+                session=session,
+                date=timezone.localdate(),
+                status=Attendance.STATUS_PRESENT,
+                remarks=f"{session.subject.code} - {session.subject.name}",
+            )
+    except IntegrityError:
+        return JsonResponse(
+            {
+                "status": "info",
+                "message": f"Attendance is already recorded for {session.subject.name}.",
+            },
+            status=200,
+        )
+
+    return JsonResponse(
+        {
+            "status": "success",
+            "message": f"Attendance marked successfully for {session.subject.name}.",
+        },
+        status=201,
+    )
+
+
+def faculty_login_view(request):
+    if request.user.is_authenticated and request.user.is_staff:
+        return redirect("attendance:faculty_dashboard")
+
+    if request.method == "POST":
+        username = request.POST.get("username", "").strip()
+        password = request.POST.get("password", "")
+        user = authenticate(request, username=username, password=password)
+        if user is not None and user.is_staff:
+            login(request, user)
+            return redirect("attendance:faculty_dashboard")
+        messages.error(request, "Invalid faculty/admin credentials.")
+
+    return render(request, "faculty_login.html")
+
+
+@require_POST
+def faculty_logout_view(request):
+    logout(request)
+    messages.info(request, "Faculty session logged out.")
+    return redirect("attendance:faculty_login")
+
+
+@faculty_required
+def faculty_dashboard(request):
+    if request.method == "POST":
+        action = request.POST.get("action", "create")
+
+        if action == "close":
+            session_id = request.POST.get("session_id")
+            session_to_close = get_object_or_404(
+                QRSession, id=session_id, created_by=request.user
+            )
+            session_to_close.is_active = False
+            session_to_close.save(update_fields=["is_active"])
+            messages.info(request, "QR session closed.")
+            return redirect(f"{request.path}?session={session_to_close.id}")
+
+        subject_id = request.POST.get("subject_id")
+        try:
+            duration_minutes = int(request.POST.get("duration_minutes", 5))
+        except (TypeError, ValueError):
+            duration_minutes = 5
+        duration_minutes = max(1, min(duration_minutes, 60))
+
+        subject = Subject.objects.filter(id=subject_id).first()
+        if subject is None:
+            messages.error(request, "Please select a valid subject.")
+            return redirect("attendance:faculty_dashboard")
+
+        # Close older active sessions by this faculty for the same subject to keep one active session.
+        QRSession.objects.filter(
+            created_by=request.user,
+            subject=subject,
+            is_active=True,
+        ).update(is_active=False)
+
+        new_session = QRSession.objects.create(
+            subject=subject,
+            created_by=request.user,
+            token=generate_session_token(),
+            expires_at=timezone.now() + timedelta(minutes=duration_minutes),
+            is_active=True,
+        )
+        messages.success(
+            request,
+            f"QR session generated for {subject.code} ({duration_minutes} min).",
+        )
+        return redirect(f"{request.path}?session={new_session.id}")
+
+    subjects = Subject.objects.select_related("course").all()
+    recent_sessions = QRSession.objects.select_related("subject", "created_by")[:10]
+
+    selected_session = None
+    session_param = request.GET.get("session")
+    if session_param:
+        selected_session = QRSession.objects.select_related("subject").filter(
+            id=session_param
+        ).first()
+    if selected_session is None:
+        selected_session = (
+            QRSession.objects.filter(is_active=True, expires_at__gt=timezone.now())
+            .select_related("subject")
+            .first()
+        )
+    if selected_session is None:
+        selected_session = recent_sessions.first()
+
+    qr_code_data_uri = ""
+    attendees = []
+    if selected_session is not None:
+        if selected_session.is_valid():
+            qr_code_data_uri = generate_qr_base64(selected_session.token)
+        attendees = (
+            Attendance.objects.filter(session=selected_session)
+            .select_related("student")
+            .order_by("marked_at")
+        )
+
+    context = {
+        "subjects": subjects,
+        "selected_session": selected_session,
+        "qr_code_data_uri": qr_code_data_uri,
+        "attendees": attendees,
+        "recent_sessions": recent_sessions,
+    }
+    return render(request, "faculty_dashboard.html", context)
