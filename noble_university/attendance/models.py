@@ -18,6 +18,12 @@ class QRSession(models.Model):
         related_name="created_qr_sessions",
     )
     token_hash = models.CharField(max_length=64, unique=True)
+    session_code_hash = models.CharField(
+        max_length=64,
+        unique=True,
+        null=True,
+        blank=True,
+    )
     created_at = models.DateTimeField(auto_now_add=True)
     expires_at = models.DateTimeField()
     is_active = models.BooleanField(default=True)

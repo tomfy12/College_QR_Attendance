@@ -5,9 +5,19 @@ import secrets
 
 import qrcode
 
+SESSION_CODE_ALPHABET = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ"
+
 
 def generate_session_token():
     return secrets.token_urlsafe(32)
+
+
+def generate_session_code(length=6):
+    return "".join(secrets.choice(SESSION_CODE_ALPHABET) for _ in range(length))
+
+
+def normalize_session_code(raw_code):
+    return (raw_code or "").strip().upper().replace("-", "").replace(" ", "")
 
 
 def hash_qr_token(raw_token):

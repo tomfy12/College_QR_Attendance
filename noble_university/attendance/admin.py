@@ -8,7 +8,7 @@ class QRSessionAdmin(admin.ModelAdmin):
     list_display = ("subject", "created_by", "created_at", "expires_at", "is_active")
     list_filter = ("is_active", "subject")
     search_fields = ("subject__code", "subject__name")
-    readonly_fields = ("token_hash", "created_at")
+    readonly_fields = ("token_hash", "session_code_hash", "created_at")
 
 
 @admin.register(Attendance)

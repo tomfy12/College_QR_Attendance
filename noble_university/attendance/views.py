@@ -6,6 +6,7 @@ from functools import wraps
 
 from django.contrib import messages
 from django.contrib.auth import authenticate, login, logout
+from django.core.cache import cache
 from django.db import IntegrityError, transaction
 from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
@@ -16,7 +17,16 @@ from academics.models import Subject
 from accounts.views import student_login_required
 
 from .models import Attendance, QRSession
-from .qr_utils import generate_qr_base64, generate_session_token, hash_qr_token
+from .qr_utils import (
+    generate_qr_base64,
+    generate_session_code,
+    generate_session_token,
+    hash_qr_token,
+    normalize_session_code,
+)
+
+MAX_FAILED_ATTEMPTS = 5
+ATTEMPT_LOCK_SECONDS = 300
 
 
 def faculty_required(view_func):
@@ -45,6 +55,78 @@ def _adjacent_months(month, year):
     next_month = 1 if month == 12 else month + 1
     next_year = year + 1 if month == 12 else year
     return prev_month, prev_year, next_month, next_year
+
+
+def _attempt_cache_key(user_id):
+    return f"attendance_failed_attempts:{user_id}"
+
+
+def _record_failed_attempt(user_id):
+    key = _attempt_cache_key(user_id)
+    attempts = cache.get(key, 0) + 1
+    cache.set(key, attempts, timeout=ATTEMPT_LOCK_SECONDS)
+    return attempts
+
+
+def _mark_student_attendance(student, session):
+    if not session.is_valid():
+        return (
+            "error",
+            "This attendance session has expired or was closed.",
+            400,
+        )
+
+    if Attendance.objects.filter(student=student, session=session).exists():
+        return (
+            "info",
+            f"Attendance is already recorded for {session.subject.name}.",
+            200,
+        )
+
+    try:
+        with transaction.atomic():
+            Attendance.objects.create(
+                student=student,
+                subject=session.subject,
+                session=session,
+                date=timezone.localdate(),
+                status=Attendance.STATUS_PRESENT,
+                remarks=f"{session.subject.code} - {session.subject.name}",
+            )
+    except IntegrityError:
+        return (
+            "info",
+            f"Attendance is already recorded for {session.subject.name}.",
+            200,
+        )
+
+    return (
+        "success",
+        f"Attendance marked successfully for {session.subject.name}.",
+        201,
+    )
+
+
+def _attendance_response(request, status_type, message, http_status):
+    accept_header = request.headers.get("Accept", "")
+    is_browser_form = (
+        "text/html" in accept_header
+        and request.content_type != "application/json"
+        and request.headers.get("X-Requested-With") != "XMLHttpRequest"
+    )
+    if not is_browser_form:
+        return JsonResponse(
+            {"status": status_type, "message": message},
+            status=http_status,
+        )
+
+    if status_type == "success":
+        messages.success(request, message)
+    elif status_type == "info":
+        messages.info(request, message)
+    else:
+        messages.error(request, message)
+    return redirect("attendance:attendance_home")
 
 
 @student_login_required
@@ -125,81 +207,77 @@ def attendance_home(request):
 def scan_qr_attendance(request):
     student = request.user.student_profile
 
+    fail_key = _attempt_cache_key(request.user.id)
+    if cache.get(fail_key, 0) >= MAX_FAILED_ATTEMPTS:
+        return _attendance_response(
+            request,
+            "error",
+            "Too many incorrect attempts. Please wait a few minutes before trying again.",
+            429,
+        )
+
     token = ""
+    session_code = ""
     if request.content_type == "application/json":
         try:
             payload = json.loads(request.body.decode("utf-8"))
             token = str(payload.get("token", "")).strip()
+            session_code = normalize_session_code(str(payload.get("session_code", "")))
         except (ValueError, UnicodeDecodeError):
-            return JsonResponse(
-                {"status": "error", "message": "Invalid QR request payload."},
-                status=400,
+            return _attendance_response(
+                request, "error", "Invalid attendance request payload.", 400
             )
     else:
         token = request.POST.get("token", "").strip()
+        session_code = normalize_session_code(request.POST.get("session_code", ""))
 
-    if not token:
-        return JsonResponse(
-            {"status": "error", "message": "QR code is empty or unreadable."},
-            status=400,
+    if not token and not session_code:
+        return _attendance_response(
+            request,
+            "error",
+            "Please scan a QR code or enter a valid Session Code.",
+            400,
         )
 
-    submitted_hash = hash_qr_token(token)
-    session = (
-        QRSession.objects.select_related("subject")
-        .filter(token_hash=submitted_hash)
-        .first()
-    )
-    if session is None or not hmac.compare_digest(session.token_hash, submitted_hash):
-        return JsonResponse(
-            {"status": "error", "message": "Invalid QR code. Session not found."},
-            status=404,
+    session = None
+    if session_code:
+        submitted_code_hash = hash_qr_token(session_code)
+        candidate = (
+            QRSession.objects.select_related("subject")
+            .filter(session_code_hash=submitted_code_hash)
+            .first()
+        )
+        if (
+            candidate is not None
+            and candidate.session_code_hash
+            and hmac.compare_digest(candidate.session_code_hash, submitted_code_hash)
+        ):
+            session = candidate
+    else:
+        submitted_token_hash = hash_qr_token(token)
+        candidate = (
+            QRSession.objects.select_related("subject")
+            .filter(token_hash=submitted_token_hash)
+            .first()
+        )
+        if candidate is not None and hmac.compare_digest(
+            candidate.token_hash, submitted_token_hash
+        ):
+            session = candidate
+
+    if session is None:
+        _record_failed_attempt(request.user.id)
+        return _attendance_response(
+            request,
+            "error",
+            "Invalid QR code or Session Code. Session not found.",
+            404,
         )
 
-    if not session.is_valid():
-        return JsonResponse(
-            {
-                "status": "error",
-                "message": "This QR code has expired or the session was closed.",
-            },
-            status=400,
-        )
-
-    if Attendance.objects.filter(student=student, session=session).exists():
-        return JsonResponse(
-            {
-                "status": "info",
-                "message": f"Attendance is already recorded for {session.subject.name}.",
-            },
-            status=200,
-        )
-
-    try:
-        with transaction.atomic():
-            Attendance.objects.create(
-                student=student,
-                subject=session.subject,
-                session=session,
-                date=timezone.localdate(),
-                status=Attendance.STATUS_PRESENT,
-                remarks=f"{session.subject.code} - {session.subject.name}",
-            )
-    except IntegrityError:
-        return JsonResponse(
-            {
-                "status": "info",
-                "message": f"Attendance is already recorded for {session.subject.name}.",
-            },
-            status=200,
-        )
-
-    return JsonResponse(
-        {
-            "status": "success",
-            "message": f"Attendance marked successfully for {session.subject.name}.",
-        },
-        status=201,
-    )
+    status_type, message, http_status = _mark_student_attendance(student, session)
+    if status_type in ("success", "info"):
+        cache.delete(fail_key)
+    return _attendance_response(request, status_type, message, http_status)
 
 
 def faculty_login_view(request):
@@ -238,7 +316,8 @@ def faculty_dashboard(request):
             session_to_close.is_active = False
             session_to_close.save(update_fields=["is_active"])
             request.session.pop(f"qr_preview_{session_to_close.id}", None)
-            messages.info(request, "QR session closed.")
+            request.session.pop(f"qr_code_text_{session_to_close.id}", None)
+            messages.info(request, "Attendance session closed.")
             return redirect(f"{request.path}?session={session_to_close.id}")
 
         subject_id = request.POST.get("subject_id")
@@ -261,18 +340,26 @@ def faculty_dashboard(request):
         ).update(is_active=False)
 
         raw_token = generate_session_token()
+        session_code = generate_session_code()
+        session_code_hash = hash_qr_token(session_code)
+        while QRSession.objects.filter(session_code_hash=session_code_hash).exists():
+            session_code = generate_session_code()
+            session_code_hash = hash_qr_token(session_code)
+
         new_session = QRSession.objects.create(
             subject=subject,
             created_by=request.user,
             token_hash=hash_qr_token(raw_token),
+            session_code_hash=session_code_hash,
             expires_at=timezone.now() + timedelta(minutes=duration_minutes),
             is_active=True,
         )
-        # Render QR image from raw token once; raw token is never saved to the database.
+        # Render QR image & code once into the faculty session; raw values are never saved to DB.
         request.session[f"qr_preview_{new_session.id}"] = generate_qr_base64(raw_token)
+        request.session[f"qr_code_text_{new_session.id}"] = session_code
         messages.success(
             request,
-            f"QR session generated for {subject.code} ({duration_minutes} min).",
+            f"Attendance session generated for {subject.code} ({duration_minutes} min).",
         )
         return redirect(f"{request.path}?session={new_session.id}")
 
@@ -295,13 +382,17 @@ def faculty_dashboard(request):
         selected_session = recent_sessions.first()
 
     qr_code_data_uri = ""
+    session_code_display = ""
     attendees = []
     if selected_session is not None:
-        session_key = f"qr_preview_{selected_session.id}"
+        preview_key = f"qr_preview_{selected_session.id}"
+        code_key = f"qr_code_text_{selected_session.id}"
         if selected_session.is_valid():
-            qr_code_data_uri = request.session.get(session_key, "")
+            qr_code_data_uri = request.session.get(preview_key, "")
+            session_code_display = request.session.get(code_key, "")
         else:
-            request.session.pop(session_key, None)
+            request.session.pop(preview_key, None)
+            request.session.pop(code_key, None)
         attendees = (
             Attendance.objects.filter(session=selected_session)
             .select_related("student")
@@ -312,6 +403,7 @@ def faculty_dashboard(request):
         "subjects": subjects,
         "selected_session": selected_session,
         "qr_code_data_uri": qr_code_data_uri,
+        "session_code_display": session_code_display,
         "attendees": attendees,
         "recent_sessions": recent_sessions,
     }

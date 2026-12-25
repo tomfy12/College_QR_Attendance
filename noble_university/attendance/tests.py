@@ -2,6 +2,7 @@ from datetime import date, timedelta
 from unittest.mock import patch
 
 from django.contrib.auth.models import User
+from django.core.cache import cache
 from django.db import IntegrityError
 from django.test import TestCase
 from django.urls import reverse
@@ -11,7 +12,12 @@ from academics.models import Course, Subject
 from accounts.models import Student
 
 from .models import Attendance, QRSession
-from .qr_utils import generate_qr_base64, generate_session_token, hash_qr_token
+from .qr_utils import (
+    generate_qr_base64,
+    generate_session_code,
+    generate_session_token,
+    hash_qr_token,
+)
 
 
 class StudentDashboardTests(TestCase):
@@ -86,6 +92,7 @@ class StudentDashboardTests(TestCase):
 
 class QRAttendanceBackendTests(TestCase):
     def setUp(self):
+        cache.clear()
         self.course = Course.objects.create(
             code="BCA",
             name="Bachelor of Computer Applications",
@@ -256,3 +263,158 @@ class QRAttendanceBackendTests(TestCase):
                 date=timezone.localdate(),
                 status=Attendance.STATUS_PRESENT,
             )
+
+    def test_faculty_generates_one_session_with_hashed_qr_and_session_code(self):
+        raw_token = "FixedSecretTokenForSession_987654"
+        raw_code = "K7M9P2"
+
+        self.client.force_login(self.faculty_user)
+        with (
+            patch("attendance.views.generate_session_token", return_value=raw_token),
+            patch("attendance.views.generate_session_code", return_value=raw_code),
+        ):
+            res = self.client.post(
+                reverse("attendance:faculty_dashboard"),
+                data={"subject_id": self.subject.id, "duration_minutes": 5},
+                follow=True,
+                HTTP_HOST="localhost",
+            )
+
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual(QRSession.objects.count(), 1)
+        session = QRSession.objects.get(subject=self.subject)
+        self.assertEqual(session.token_hash, hash_qr_token(raw_token))
+        self.assertEqual(session.session_code_hash, hash_qr_token(raw_code))
+        self.assertNotEqual(session.session_code_hash, raw_code)
+
+    def test_manual_session_code_validation_expiry_inactive_duplicate_and_rate_limit(self):
+        other_user = User.objects.create_user(
+            username="NU2024BCA021",
+            email="student21@example.com",
+            password="StudentPassword#2026",
+        )
+        other_student = Student.objects.create(
+            user=other_user,
+            enrolment_number="NU2024BCA021",
+            full_name="Other Student",
+        )
+
+        active_token = generate_session_token()
+        active_code = generate_session_code()
+        active_session = QRSession.objects.create(
+            subject=self.subject,
+            created_by=self.faculty_user,
+            token_hash=hash_qr_token(active_token),
+            session_code_hash=hash_qr_token(active_code),
+            expires_at=timezone.now() + timedelta(minutes=5),
+            is_active=True,
+        )
+
+        expired_code = generate_session_code()
+        QRSession.objects.create(
+            subject=self.subject,
+            created_by=self.faculty_user,
+            token_hash=hash_qr_token(generate_session_token()),
+            session_code_hash=hash_qr_token(expired_code),
+            expires_at=timezone.now() - timedelta(minutes=1),
+            is_active=True,
+        )
+
+        inactive_code = generate_session_code()
+        QRSession.objects.create(
+            subject=self.subject,
+            created_by=self.faculty_user,
+            token_hash=hash_qr_token(generate_session_token()),
+            session_code_hash=hash_qr_token(inactive_code),
+            expires_at=timezone.now() + timedelta(minutes=5),
+            is_active=False,
+        )
+
+        self.client.force_login(self.student_user)
+
+        # Submitting raw hash instead of code must fail
+        hash_res = self.client.post(
+            reverse("attendance:scan_qr"),
+            data={"session_code": active_session.session_code_hash},
+            HTTP_HOST="localhost",
+        )
+        self.assertEqual(hash_res.status_code, 404)
+
+        # Invalid manual code fails
+        invalid_res = self.client.post(
+            reverse("attendance:scan_qr"),
+            data={"session_code": "BAD999"},
+            HTTP_HOST="localhost",
+        )
+        self.assertEqual(invalid_res.status_code, 404)
+
+        # Expired session fails
+        expired_res = self.client.post(
+            reverse("attendance:scan_qr"),
+            data={"session_code": expired_code},
+            HTTP_HOST="localhost",
+        )
+        self.assertEqual(expired_res.status_code, 400)
+
+        # Inactive/closed session fails
+        inactive_res = self.client.post(
+            reverse("attendance:scan_qr"),
+            data={"session_code": inactive_code},
+            HTTP_HOST="localhost",
+        )
+        self.assertEqual(inactive_res.status_code, 400)
+
+        # Valid manual code (lowercase with spaces) marks only logged-in student
+        valid_res = self.client.post(
+            reverse("attendance:scan_qr"),
+            data={
+                "session_code": f" {active_code.lower()} ",
+                "student_id": other_student.id,
+            },
+            HTTP_HOST="localhost",
+        )
+        self.assertEqual(valid_res.status_code, 201)
+        self.assertEqual(
+            Attendance.objects.filter(student=self.student, session=active_session).count(),
+            1,
+        )
+        self.assertEqual(
+            Attendance.objects.filter(student=other_student, session=active_session).count(),
+            0,
+        )
+
+        # Duplicate via manual code is prevented
+        dup_code_res = self.client.post(
+            reverse("attendance:scan_qr"),
+            data={"session_code": active_code},
+            HTTP_HOST="localhost",
+        )
+        self.assertEqual(dup_code_res.status_code, 200)
+        self.assertEqual(dup_code_res.json()["status"], "info")
+
+        # Duplicate via QR scan for the same session is also prevented
+        dup_qr_res = self.client.post(
+            reverse("attendance:scan_qr"),
+            data={"token": active_token},
+            HTTP_HOST="localhost",
+        )
+        self.assertEqual(dup_qr_res.status_code, 200)
+        self.assertEqual(dup_qr_res.json()["status"], "info")
+        self.assertEqual(
+            Attendance.objects.filter(student=self.student, session=active_session).count(),
+            1,
+        )
+
+        # Repeated invalid code attempts trigger rate limiting (429)
+        for _ in range(5):
+            self.client.post(
+                reverse("attendance:scan_qr"),
+                data={"session_code": "WRONG1"},
+                HTTP_HOST="localhost",
+            )
+        locked_res = self.client.post(
+            reverse("attendance:scan_qr"),
+            data={"session_code": active_code},
+            HTTP_HOST="localhost",
+        )
+        self.assertEqual(locked_res.status_code, 429)
