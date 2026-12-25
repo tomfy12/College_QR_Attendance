@@ -141,20 +141,26 @@ def attendance_home(request):
     month, year = _parse_month_year(request, today)
 
     records = Attendance.objects.filter(student=student).select_related("subject")
-    total_present = records.filter(status=Attendance.STATUS_PRESENT).count()
-    total_absent = records.filter(status=Attendance.STATUS_ABSENT).count()
-    total_classes = total_present + total_absent
+
+    all_day_status = {}
+    for record_date, record_status in records.values_list("date", "status"):
+        if record_status == Attendance.STATUS_PRESENT:
+            all_day_status[record_date] = "present"
+        elif record_date not in all_day_status:
+            all_day_status[record_date] = "absent"
+
+    total_present = sum(1 for status in all_day_status.values() if status == "present")
+    total_absent = sum(1 for status in all_day_status.values() if status == "absent")
+    total_days = total_present + total_absent
     attendance_percentage = (
-        round((total_present / total_classes) * 100, 1) if total_classes > 0 else 0.0
+        round((total_present / total_days) * 100, 1) if total_days > 0 else 0.0
     )
 
-    month_records = records.filter(date__year=year, date__month=month)
-    day_status_map = {}
-    for record in month_records:
-        if record.status == Attendance.STATUS_PRESENT:
-            day_status_map[record.date] = "present"
-        elif record.date not in day_status_map:
-            day_status_map[record.date] = "absent"
+    day_status_map = {
+        record_date: status
+        for record_date, status in all_day_status.items()
+        if record_date.year == year and record_date.month == month
+    }
 
     cal = calendar.Calendar(firstweekday=6)
     calendar_weeks = []

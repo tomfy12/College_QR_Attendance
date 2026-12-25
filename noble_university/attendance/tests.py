@@ -83,11 +83,93 @@ class StudentDashboardTests(TestCase):
         self.client.force_login(self.user)
         res = self.client.get(reverse("attendance:attendance_home"), HTTP_HOST="localhost")
         self.assertEqual(res.status_code, 200)
-        self.assertContains(res, "66.7%")
-        self.assertContains(res, "dot-present")
-        self.assertContains(res, "dot-absent")
+        # 1 unique present day (2 PRESENT lectures on same date) and 1 unique absent day => 50.0%
+        self.assertEqual(res.context["total_present"], 1)
+        self.assertEqual(res.context["total_absent"], 1)
+        self.assertEqual(res.context["attendance_percentage"], 50.0)
+        self.assertContains(res, "50.0%")
+        self.assertContains(res, 'dot-present" title="Present"', count=1)
+        self.assertContains(res, 'dot-absent" title="Absent"', count=1)
+        # Session history still shows all individual lecture records
         self.assertContains(res, "Python Programming")
+        self.assertContains(res, "DBMS")
         self.assertContains(res, "Operating Systems")
+
+    def test_unique_day_aggregation_rules_and_zero_division_safety(self):
+        today = timezone.localdate()
+        day1 = date(today.year, today.month, 3)  # Multiple PRESENT lectures
+        day2 = date(today.year, today.month, 4)  # Mixed PRESENT + ABSENT => PRESENT
+        day3 = date(today.year, today.month, 5)  # Multiple ABSENT lectures => 1 absent day
+        day4 = date(today.year, today.month, 6)  # Single PRESENT => separate present day
+
+        self.client.force_login(self.user)
+
+        # Division by zero safe when no records exist
+        empty_res = self.client.get(reverse("attendance:attendance_home"), HTTP_HOST="localhost")
+        self.assertEqual(empty_res.status_code, 200)
+        self.assertEqual(empty_res.context["total_present"], 0)
+        self.assertEqual(empty_res.context["total_absent"], 0)
+        self.assertEqual(empty_res.context["attendance_percentage"], 0.0)
+
+        # Day 1: 3 PRESENT lectures
+        for remark in ("Lecture 1", "Lecture 2", "Lecture 3"):
+            Attendance.objects.create(
+                student=self.student,
+                date=day1,
+                status=Attendance.STATUS_PRESENT,
+                remarks=remark,
+            )
+
+        # Day 2: ABSENT then PRESENT => entire day counts as PRESENT
+        Attendance.objects.create(
+            student=self.student,
+            date=day2,
+            status=Attendance.STATUS_ABSENT,
+            remarks="Missed Morning",
+        )
+        Attendance.objects.create(
+            student=self.student,
+            date=day2,
+            status=Attendance.STATUS_PRESENT,
+            remarks="Attended Afternoon",
+        )
+
+        # Day 3: 2 ABSENT lectures => 1 absent day
+        Attendance.objects.create(
+            student=self.student,
+            date=day3,
+            status=Attendance.STATUS_ABSENT,
+            remarks="Missed Lab",
+        )
+        Attendance.objects.create(
+            student=self.student,
+            date=day3,
+            status=Attendance.STATUS_ABSENT,
+            remarks="Missed Theory",
+        )
+
+        # Day 4: 1 PRESENT lecture => separate present day
+        Attendance.objects.create(
+            student=self.student,
+            date=day4,
+            status=Attendance.STATUS_PRESENT,
+            remarks="Day 4 Lecture",
+        )
+
+        res = self.client.get(reverse("attendance:attendance_home"), HTTP_HOST="localhost")
+        self.assertEqual(res.status_code, 200)
+        # 3 unique present days (day1, day2, day4) and 1 unique absent day (day3) => 75.0%
+        self.assertEqual(res.context["total_present"], 3)
+        self.assertEqual(res.context["total_absent"], 1)
+        self.assertEqual(res.context["attendance_percentage"], 75.0)
+        self.assertContains(res, "75.0%")
+        # Exactly one indicator per date (never duplicated for multiple lectures on same day)
+        self.assertContains(res, 'dot-present" title="Present"', count=3)
+        self.assertContains(res, 'dot-absent" title="Absent"', count=1)
+        # Individual lecture records remain visible in history
+        self.assertEqual(len(res.context["history"]), 8)
+        for text in ("Lecture 1", "Lecture 2", "Missed Morning", "Attended Afternoon", "Missed Lab", "Missed Theory"):
+            self.assertContains(res, text)
 
 
 class QRAttendanceBackendTests(TestCase):
