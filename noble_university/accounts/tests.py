@@ -4,7 +4,7 @@ from pathlib import Path
 from django.conf import settings
 from django.contrib.auth.models import User
 from django.core import mail
-from django.test import TestCase
+from django.test import Client, TestCase
 from django.urls import reverse
 
 from .models import Student
@@ -230,4 +230,103 @@ class StudentAuthTests(TestCase):
         )
         self.assertRedirects(
             new_login, reverse("attendance:attendance_home"), fetch_redirect_response=False
+        )
+
+    def test_enforced_csrf_student_and_faculty_login_and_no_cache_headers(self):
+        student_user = User.objects.create_user(
+            username="NU2024BCA004",
+            email="csrf_student@example.com",
+            password="StrongPassword#2026",
+        )
+        Student.objects.create(
+            user=student_user,
+            enrolment_number="NU2024BCA004",
+            full_name="CSRF Student",
+        )
+        User.objects.create_user(
+            username="csrf_faculty",
+            email="csrf_faculty@nobleuniversity.edu.in",
+            password="StrongPassword#2026",
+            is_staff=True,
+        )
+
+        csrf_client = Client(enforce_csrf_checks=True)
+
+        # Missing CSRF token is rejected with 403
+        missing_res = csrf_client.post(
+            reverse("accounts:login"),
+            data={"enrolment_number": "NU2024BCA004", "password": "StrongPassword#2026"},
+            HTTP_HOST="localhost",
+        )
+        self.assertEqual(missing_res.status_code, 403)
+
+        # Student login page sends no-store cache control, sets csrftoken, and logs in cleanly
+        get_student_login = csrf_client.get(reverse("accounts:login"), HTTP_HOST="localhost")
+        self.assertEqual(get_student_login.status_code, 200)
+        self.assertIn("no-store", get_student_login.headers.get("Cache-Control", ""))
+        self.assertIn("csrftoken", get_student_login.cookies)
+        student_token = re.search(
+            r'name="csrfmiddlewaretoken"\s+value="([^"]+)"',
+            get_student_login.content.decode("utf-8"),
+        ).group(1)
+
+        post_student_login = csrf_client.post(
+            reverse("accounts:login"),
+            data={
+                "csrfmiddlewaretoken": student_token,
+                "enrolment_number": "NU2024BCA004",
+                "password": "StrongPassword#2026",
+            },
+            HTTP_HOST="localhost",
+        )
+        self.assertRedirects(
+            post_student_login,
+            reverse("attendance:attendance_home"),
+            fetch_redirect_response=False,
+        )
+
+        # Authenticated dashboard also sends no-store so back-navigation does not cache stale tokens
+        dash_res = csrf_client.get(reverse("attendance:attendance_home"), HTTP_HOST="localhost")
+        self.assertEqual(dash_res.status_code, 200)
+        self.assertIn("no-store", dash_res.headers.get("Cache-Control", ""))
+
+        # Logout with fresh token from dashboard works cleanly
+        logout_token = re.search(
+            r'name="csrfmiddlewaretoken"\s+value="([^"]+)"',
+            dash_res.content.decode("utf-8"),
+        ).group(1)
+        logout_res = csrf_client.post(
+            reverse("accounts:logout"),
+            data={"csrfmiddlewaretoken": logout_token},
+            HTTP_HOST="localhost",
+        )
+        self.assertRedirects(
+            logout_res, reverse("accounts:login"), fetch_redirect_response=False
+        )
+
+        # Faculty login page sends no-store cache control, sets csrftoken, and logs in cleanly
+        get_faculty_login = csrf_client.get(
+            reverse("attendance:faculty_login"), HTTP_HOST="localhost"
+        )
+        self.assertEqual(get_faculty_login.status_code, 200)
+        self.assertIn("no-store", get_faculty_login.headers.get("Cache-Control", ""))
+        self.assertIn("csrftoken", get_faculty_login.cookies)
+        faculty_token = re.search(
+            r'name="csrfmiddlewaretoken"\s+value="([^"]+)"',
+            get_faculty_login.content.decode("utf-8"),
+        ).group(1)
+
+        post_faculty_login = csrf_client.post(
+            reverse("attendance:faculty_login"),
+            data={
+                "csrfmiddlewaretoken": faculty_token,
+                "username": "csrf_faculty",
+                "password": "StrongPassword#2026",
+            },
+            HTTP_HOST="localhost",
+        )
+        self.assertRedirects(
+            post_faculty_login,
+            reverse("attendance:faculty_dashboard"),
+            fetch_redirect_response=False,
         )

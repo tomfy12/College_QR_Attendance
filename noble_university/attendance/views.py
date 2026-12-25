@@ -11,6 +11,8 @@ from django.db import IntegrityError, transaction
 from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
+from django.views.decorators.cache import never_cache
+from django.views.decorators.csrf import ensure_csrf_cookie
 from django.views.decorators.http import require_POST
 
 from academics.models import Subject
@@ -30,6 +32,7 @@ ATTEMPT_LOCK_SECONDS = 300
 
 
 def faculty_required(view_func):
+    @never_cache
     @wraps(view_func)
     def wrapper(request, *args, **kwargs):
         if not request.user.is_authenticated or not request.user.is_staff:
@@ -280,6 +283,8 @@ def scan_qr_attendance(request):
     return _attendance_response(request, status_type, message, http_status)
 
 
+@never_cache
+@ensure_csrf_cookie
 def faculty_login_view(request):
     if request.user.is_authenticated and request.user.is_staff:
         return redirect("attendance:faculty_dashboard")

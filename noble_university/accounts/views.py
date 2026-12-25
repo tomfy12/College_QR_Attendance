@@ -5,6 +5,8 @@ from django.contrib.auth import authenticate, login, logout
 from django.contrib.auth.models import User
 from django.db import transaction
 from django.shortcuts import redirect, render
+from django.views.decorators.cache import never_cache
+from django.views.decorators.csrf import ensure_csrf_cookie
 from django.views.decorators.http import require_POST
 
 from .forms import StudentLoginForm, StudentSignUpForm
@@ -12,6 +14,7 @@ from .models import Student
 
 
 def student_login_required(view_func):
+    @never_cache
     @wraps(view_func)
     def wrapper(request, *args, **kwargs):
         if not request.user.is_authenticated or not hasattr(
@@ -29,6 +32,8 @@ def home_view(request):
     return render(request, "home.html")
 
 
+@never_cache
+@ensure_csrf_cookie
 def login_view(request):
     if request.user.is_authenticated and hasattr(request.user, "student_profile"):
         return redirect("attendance:attendance_home")
@@ -48,6 +53,8 @@ def login_view(request):
     return render(request, "login.html", {"form": form})
 
 
+@never_cache
+@ensure_csrf_cookie
 def signup_view(request):
     if request.user.is_authenticated and hasattr(request.user, "student_profile"):
         return redirect("attendance:attendance_home")
