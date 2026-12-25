@@ -1,0 +1,64 @@
+:root {
+    --nu-green: #146c43;
+    --nu-green-dark: #0f5132;
+    --nu-green-light: #e9f5ee;
+}
+
+body {
+    font-family: "Segoe UI", Tahoma, Geneva, Verdana, sans-serif;
+    color: #1f2937;
+    background-color: #f8faf9;
+}
+
+.auth-page {
+    min-height: 100vh;
+    background-image: linear-gradient(rgba(15, 61, 36, 0.55), rgba(15, 61, 36, 0.55)),
+        url("../images/campus.jpg");
+    background-size: cover;
+    background-position: center;
+    background-repeat: no-repeat;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 2rem 1rem;
+}
+
+.auth-card {
+    width: 100%;
+    max-width: 450px;
+    background-color: rgba(255, 255, 255, 0.9);
+    backdrop-filter: blur(6px);
+    border: 1px solid rgba(255, 255, 255, 0.6);
+    border-radius: 0.75rem;
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.25);
+}
+
+.brand-title {
+    color: var(--nu-green-dark);
+    font-weight: 700;
+}
+
+.btn-nu {
+    background-color: var(--nu-green);
+    border-color: var(--nu-green);
+    color: #ffffff;
+    font-weight: 600;
+}
+
+.btn-nu:hover,
+.btn-nu:focus {
+    background-color: var(--nu-green-dark);
+    border-color: var(--nu-green-dark);
+    color: #ffffff;
+}
+
+.link-nu {
+    color: var(--nu-green);
+    text-decoration: none;
+    font-weight: 500;
+}
+
+.link-nu:hover {
+    color: var(--nu-green-dark);
+    text-decoration: underline;
+}

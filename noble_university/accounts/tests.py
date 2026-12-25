@@ -1,3 +1,223 @@
-from django.test import TestCase
+import re
+from pathlib import Path
 
-# Create your tests here.
+from django.conf import settings
+from django.contrib.auth.models import User
+from django.core import mail
+from django.test import TestCase
+from django.urls import reverse
+
+from .models import Student
+
+
+class StudentAuthTests(TestCase):
+    def test_login_and_signup_pages_share_campus_background(self):
+        login_response = self.client.get(reverse("accounts:login"), HTTP_HOST="localhost")
+        signup_response = self.client.get(reverse("accounts:signup"), HTTP_HOST="localhost")
+        reset_response = self.client.get(
+            reverse("accounts:password_reset"), HTTP_HOST="localhost"
+        )
+
+        self.assertEqual(login_response.status_code, 200)
+        self.assertEqual(signup_response.status_code, 200)
+        self.assertEqual(reset_response.status_code, 200)
+
+        for res in (login_response, signup_response):
+            self.assertContains(res, 'class="auth-page"')
+            self.assertContains(res, "css/style.css")
+
+        css_path = Path(settings.BASE_DIR) / "static" / "css" / "style.css"
+        campus_img = Path(settings.BASE_DIR) / "static" / "images" / "campus.jpg"
+        self.assertTrue(campus_img.exists())
+        self.assertGreater(campus_img.stat().st_size, 0)
+        self.assertIn("../images/campus.jpg", css_path.read_text(encoding="utf-8"))
+
+        self.assertContains(login_response, "Enrolment Number")
+        self.assertContains(signup_response, "Confirm Password")
+
+    def test_signup_validations_unique_enrolment_unique_email_and_password_hash(self):
+        payload = {
+            "full_name": "Aarav Patel",
+            "enrolment_number": "nu2024bca001",
+            "email": "aarav@example.com",
+            "password": "StrongPassword#2026",
+            "confirm_password": "StrongPassword#2026",
+        }
+        response = self.client.post(
+            reverse("accounts:signup"), data=payload, HTTP_HOST="localhost"
+        )
+        self.assertRedirects(response, reverse("accounts:login"), fetch_redirect_response=False)
+
+        student = Student.objects.get(enrolment_number="NU2024BCA001")
+        self.assertEqual(student.full_name, "Aarav Patel")
+        self.assertNotEqual(student.user.password, "StrongPassword#2026")
+        self.assertTrue(student.user.check_password("StrongPassword#2026"))
+
+        # Duplicate enrolment number must be rejected
+        dup_enrol = self.client.post(
+            reverse("accounts:signup"),
+            data={
+                "full_name": "Other Student",
+                "enrolment_number": "NU2024BCA001",
+                "email": "other@example.com",
+                "password": "StrongPassword#2026",
+                "confirm_password": "StrongPassword#2026",
+            },
+            HTTP_HOST="localhost",
+        )
+        self.assertEqual(dup_enrol.status_code, 200)
+        self.assertContains(dup_enrol, "This enrolment number is already registered.")
+
+        # Duplicate email address must be rejected (case-insensitive)
+        dup_email = self.client.post(
+            reverse("accounts:signup"),
+            data={
+                "full_name": "Another Student",
+                "enrolment_number": "NU2024BCA099",
+                "email": "AARAV@EXAMPLE.COM",
+                "password": "StrongPassword#2026",
+                "confirm_password": "StrongPassword#2026",
+            },
+            HTTP_HOST="localhost",
+        )
+        self.assertEqual(dup_email.status_code, 200)
+        self.assertContains(dup_email, "This email address is already registered.")
+
+        # Mismatched passwords must be rejected
+        mismatch = self.client.post(
+            reverse("accounts:signup"),
+            data={
+                "full_name": "Mismatch Student",
+                "enrolment_number": "NU2024BCA098",
+                "email": "mismatch@example.com",
+                "password": "StrongPassword#2026",
+                "confirm_password": "DifferentPassword#2026",
+            },
+            HTTP_HOST="localhost",
+        )
+        self.assertEqual(mismatch.status_code, 200)
+        self.assertContains(mismatch, "Passwords do not match.")
+        self.assertEqual(User.objects.count(), 1)
+
+    def test_login_redirects_to_attendance_and_blocks_unauthorized_users(self):
+        user = User.objects.create_user(
+            username="NU2024BCA002",
+            email="priya@example.com",
+            password="StrongPassword#2026",
+        )
+        Student.objects.create(
+            user=user,
+            enrolment_number="NU2024BCA002",
+            full_name="Priya Shah",
+        )
+
+        # Unauthenticated access to /attendance/ redirects to login
+        anon_res = self.client.get(reverse("attendance:attendance_home"), HTTP_HOST="localhost")
+        self.assertEqual(anon_res.status_code, 302)
+        self.assertIn(reverse("accounts:login"), anon_res.url)
+
+        # Authenticated non-student user cannot access student /attendance/
+        staff_user = User.objects.create_user(
+            username="faculty01",
+            email="faculty@example.com",
+            password="StrongPassword#2026",
+            is_staff=True,
+        )
+        self.client.force_login(staff_user)
+        staff_res = self.client.get(reverse("attendance:attendance_home"), HTTP_HOST="localhost")
+        self.assertRedirects(staff_res, reverse("accounts:login"), fetch_redirect_response=False)
+        self.client.logout()
+
+        # Wrong password stays on login page
+        bad_login = self.client.post(
+            reverse("accounts:login"),
+            data={"enrolment_number": "NU2024BCA002", "password": "wrong"},
+            HTTP_HOST="localhost",
+        )
+        self.assertEqual(bad_login.status_code, 200)
+        self.assertContains(bad_login, "Invalid enrolment number or password.")
+
+        # Valid login redirects to /attendance/
+        good_login = self.client.post(
+            reverse("accounts:login"),
+            data={"enrolment_number": "nu2024bca002", "password": "StrongPassword#2026"},
+            HTTP_HOST="localhost",
+        )
+        self.assertRedirects(
+            good_login, reverse("attendance:attendance_home"), fetch_redirect_response=False
+        )
+
+        attendance_res = self.client.get(
+            reverse("attendance:attendance_home"), HTTP_HOST="localhost"
+        )
+        self.assertEqual(attendance_res.status_code, 200)
+        self.assertContains(attendance_res, "Priya Shah")
+        self.assertContains(attendance_res, "NU2024BCA002")
+
+        # Logout redirects back to login and revokes access to /attendance/
+        logout_res = self.client.post(reverse("accounts:logout"), HTTP_HOST="localhost")
+        self.assertRedirects(logout_res, reverse("accounts:login"), fetch_redirect_response=False)
+        after_logout = self.client.get(reverse("attendance:attendance_home"), HTTP_HOST="localhost")
+        self.assertEqual(after_logout.status_code, 302)
+
+    def test_forgot_password_generates_and_uses_reset_link(self):
+        user = User.objects.create_user(
+            username="NU2024BCA003",
+            email="rohan@example.com",
+            password="OldPassword#2026",
+        )
+        Student.objects.create(
+            user=user,
+            enrolment_number="NU2024BCA003",
+            full_name="Rohan Mehta",
+        )
+
+        reset_post = self.client.post(
+            reverse("accounts:password_reset"),
+            data={"email": "rohan@example.com"},
+            HTTP_HOST="localhost",
+        )
+        self.assertRedirects(
+            reset_post, reverse("accounts:password_reset_done"), fetch_redirect_response=False
+        )
+        self.assertEqual(len(mail.outbox), 1)
+
+        match = re.search(r"(/accounts/reset/[^\s]+)", mail.outbox[0].body)
+        self.assertIsNotNone(match)
+        reset_path = match.group(1)
+
+        # Follow initial token redirect to Django's set-password session step
+        confirm_page = self.client.get(reset_path, follow=True, HTTP_HOST="localhost")
+        self.assertEqual(confirm_page.status_code, 200)
+        confirm_url = confirm_page.request["PATH_INFO"]
+
+        set_pw_res = self.client.post(
+            confirm_url,
+            data={
+                "new_password1": "NewPassword#2026",
+                "new_password2": "NewPassword#2026",
+            },
+            HTTP_HOST="localhost",
+        )
+        self.assertRedirects(
+            set_pw_res,
+            reverse("accounts:password_reset_complete"),
+            fetch_redirect_response=False,
+        )
+
+        # Confirm new password works on login and old password no longer works
+        old_login = self.client.post(
+            reverse("accounts:login"),
+            data={"enrolment_number": "NU2024BCA003", "password": "OldPassword#2026"},
+            HTTP_HOST="localhost",
+        )
+        self.assertEqual(old_login.status_code, 200)
+
+        new_login = self.client.post(
+            reverse("accounts:login"),
+            data={"enrolment_number": "NU2024BCA003", "password": "NewPassword#2026"},
+            HTTP_HOST="localhost",
+        )
+        self.assertRedirects(
+            new_login, reverse("attendance:attendance_home"), fetch_redirect_response=False
+        )

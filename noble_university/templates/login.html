@@ -1,0 +1,41 @@
+{% extends "base_auth.html" %}
+
+{% block title %}Student Login – Noble University{% endblock %}
+{% block subtitle %}Student Portal Login{% endblock %}
+
+{% block content %}
+<form method="post" novalidate>
+    {% csrf_token %}
+
+    <div class="mb-3">
+        <label for="{{ form.enrolment_number.id_for_label }}" class="form-label fw-semibold">
+            {{ form.enrolment_number.label }}
+        </label>
+        {{ form.enrolment_number }}
+        {% if form.enrolment_number.errors %}
+            <div class="text-danger small mt-1">{{ form.enrolment_number.errors.0 }}</div>
+        {% endif %}
+    </div>
+
+    <div class="mb-3">
+        <label for="{{ form.password.id_for_label }}" class="form-label fw-semibold">
+            {{ form.password.label }}
+        </label>
+        {{ form.password }}
+        {% if form.password.errors %}
+            <div class="text-danger small mt-1">{{ form.password.errors.0 }}</div>
+        {% endif %}
+    </div>
+
+    <div class="d-flex justify-content-end mb-3">
+        <a href="{% url 'accounts:password_reset' %}" class="link-nu small">Forgot password?</a>
+    </div>
+
+    <button type="submit" class="btn btn-nu w-100 py-2">Login</button>
+</form>
+
+<p class="text-center small text-muted mt-4 mb-0">
+    New student?
+    <a href="{% url 'accounts:signup' %}" class="link-nu">Sign up here</a>
+</p>
+{% endblock %}
