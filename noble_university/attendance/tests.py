@@ -141,7 +141,11 @@ class QRAttendanceBackendTests(TestCase):
         raw_token = "FixedSecretTokenForTest_1234567890"
         expected_hash = hash_qr_token(raw_token)
 
-        self.client.force_login(self.faculty_user)
+        self.client.post(
+            reverse("attendance:faculty_login"),
+            data={"username": "faculty1", "password": "FacultyPassword#2026"},
+            HTTP_HOST="localhost",
+        )
         with patch("attendance.views.generate_session_token", return_value=raw_token):
             create_res = self.client.post(
                 reverse("attendance:faculty_dashboard"),
@@ -268,7 +272,11 @@ class QRAttendanceBackendTests(TestCase):
         raw_token = "FixedSecretTokenForSession_987654"
         raw_code = "K7M9P2"
 
-        self.client.force_login(self.faculty_user)
+        self.client.post(
+            reverse("attendance:faculty_login"),
+            data={"username": "faculty1", "password": "FacultyPassword#2026"},
+            HTTP_HOST="localhost",
+        )
         with (
             patch("attendance.views.generate_session_token", return_value=raw_token),
             patch("attendance.views.generate_session_code", return_value=raw_code),

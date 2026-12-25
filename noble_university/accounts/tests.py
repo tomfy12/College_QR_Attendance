@@ -1,11 +1,15 @@
 import re
+from datetime import timedelta
 from pathlib import Path
+from unittest.mock import patch
 
 from django.conf import settings
 from django.contrib.auth.models import User
+from django.contrib.sessions.models import Session
 from django.core import mail
 from django.test import Client, TestCase
 from django.urls import reverse
+from django.utils import timezone
 
 from .models import Student
 
@@ -329,4 +333,106 @@ class StudentAuthTests(TestCase):
             post_faculty_login,
             reverse("attendance:faculty_dashboard"),
             fetch_redirect_response=False,
+        )
+
+
+class SessionTimeoutAndIsolationTests(TestCase):
+    def setUp(self):
+        self.student_user = User.objects.create_user(
+            username="NU2024BCA099",
+            email="session_student@example.com",
+            password="StrongPassword#2026",
+        )
+        Student.objects.create(
+            user=self.student_user,
+            enrolment_number="NU2024BCA099",
+            full_name="Session Student",
+        )
+        self.faculty_user = User.objects.create_user(
+            username="session_faculty",
+            email="session_faculty@nobleuniversity.edu.in",
+            password="StrongPassword#2026",
+            is_staff=True,
+        )
+
+    def test_student_session_survives_2_and_5_minutes_away_and_refreshes(self):
+        base_time = timezone.now()
+
+        with patch("django.utils.timezone.now", return_value=base_time):
+            login_res = self.client.post(
+                reverse("accounts:login"),
+                data={"enrolment_number": "NU2024BCA099", "password": "StrongPassword#2026"},
+                HTTP_HOST="localhost",
+            )
+            self.assertEqual(login_res.status_code, 302)
+            self.assertGreaterEqual(settings.SESSION_COOKIE_AGE, 300)
+            student_session_key = self.client.cookies[settings.SESSION_COOKIE_NAME].value
+            initial_expiry = Session.objects.get(session_key=student_session_key).expire_date
+
+        # After 2 minutes away (e.g. visiting another site), student stays logged in and session refreshes
+        after_two_min = base_time + timedelta(minutes=2)
+        with patch("django.utils.timezone.now", return_value=after_two_min):
+            res_2m = self.client.get(reverse("attendance:attendance_home"), HTTP_HOST="localhost")
+            self.assertEqual(res_2m.status_code, 200)
+            refreshed_expiry = Session.objects.get(session_key=student_session_key).expire_date
+            self.assertGreater(refreshed_expiry, initial_expiry)
+
+        # After 5 minutes away with no activity, student still stays logged in
+        after_five_min = after_two_min + timedelta(minutes=5)
+        with patch("django.utils.timezone.now", return_value=after_five_min):
+            res_5m = self.client.get(reverse("academics:timetable"), HTTP_HOST="localhost")
+            self.assertEqual(res_5m.status_code, 200)
+
+        # Manual logout terminates session immediately
+        logout_res = self.client.post(reverse("accounts:logout"), HTTP_HOST="localhost")
+        self.assertRedirects(logout_res, reverse("accounts:login"), fetch_redirect_response=False)
+        after_logout = self.client.get(reverse("attendance:attendance_home"), HTTP_HOST="localhost")
+        self.assertEqual(after_logout.status_code, 302)
+
+    def test_faculty_session_survives_5_minutes_away_and_isolates_from_student(self):
+        base_time = timezone.now()
+
+        with patch("django.utils.timezone.now", return_value=base_time):
+            # Log in student first on the same client
+            self.client.post(
+                reverse("accounts:login"),
+                data={"enrolment_number": "NU2024BCA099", "password": "StrongPassword#2026"},
+                HTTP_HOST="localhost",
+            )
+            # Log in faculty in another tab of the same browser
+            faculty_login_res = self.client.post(
+                reverse("attendance:faculty_login"),
+                data={"username": "session_faculty", "password": "StrongPassword#2026"},
+                HTTP_HOST="localhost",
+            )
+            self.assertEqual(faculty_login_res.status_code, 302)
+            self.assertIn(settings.SESSION_COOKIE_NAME, self.client.cookies)
+            self.assertIn(settings.STAFF_SESSION_COOKIE_NAME, self.client.cookies)
+
+        # 5 minutes later, BOTH student and faculty remain authenticated independently
+        after_five_min = base_time + timedelta(minutes=5)
+        with patch("django.utils.timezone.now", return_value=after_five_min):
+            faculty_res = self.client.get(
+                reverse("attendance:faculty_dashboard"), HTTP_HOST="localhost"
+            )
+            student_res = self.client.get(
+                reverse("attendance:attendance_home"), HTTP_HOST="localhost"
+            )
+            self.assertEqual(faculty_res.status_code, 200)
+            self.assertEqual(student_res.status_code, 200)
+
+        # Manual faculty logout logs out faculty immediately without logging out student
+        faculty_logout = self.client.post(
+            reverse("attendance:faculty_logout"), HTTP_HOST="localhost"
+        )
+        self.assertRedirects(
+            faculty_logout, reverse("attendance:faculty_login"), fetch_redirect_response=False
+        )
+        self.assertEqual(
+            self.client.get(reverse("attendance:faculty_dashboard"), HTTP_HOST="localhost").status_code,
+            302,
+        )
+        self.assertEqual(
+            self.client.get(reverse("attendance:attendance_home"), HTTP_HOST="localhost").status_code,
+            200,
         )

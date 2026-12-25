@@ -53,7 +53,7 @@ INSTALLED_APPS = [
 
 MIDDLEWARE = [
     'django.middleware.security.SecurityMiddleware',
-    'django.contrib.sessions.middleware.SessionMiddleware',
+    'config.middleware.PortalSessionMiddleware',
     'django.middleware.common.CommonMiddleware',
     'django.middleware.csrf.CsrfViewMiddleware',
     'django.contrib.auth.middleware.AuthenticationMiddleware',
@@ -135,6 +135,14 @@ STATICFILES_DIRS = [BASE_DIR / 'static']
 
 LOGIN_URL = 'accounts:login'
 LOGIN_REDIRECT_URL = 'attendance:attendance_home'
+
+# Session Configuration (minimum 5+ minutes idle lifetime, sliding refresh on activity)
+SESSION_COOKIE_AGE = 1800
+SESSION_SAVE_EVERY_REQUEST = True
+SESSION_EXPIRE_AT_BROWSER_CLOSE = False
+SESSION_COOKIE_HTTPONLY = True
+SESSION_COOKIE_SAMESITE = 'Lax'
+STAFF_SESSION_COOKIE_NAME = 'staff_sessionid'
 
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 
