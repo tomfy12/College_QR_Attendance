@@ -9,7 +9,7 @@ document.addEventListener("DOMContentLoaded", function () {
     const startBtn = document.getElementById("start-scan-btn");
     const stopBtn = document.getElementById("stop-scan-btn");
     const manualForm = document.getElementById("manual-qr-form");
-    const manualInput = document.getElementById("manual-qr-token");
+    const manualInput = document.getElementById("manual-session-code");
     const csrfInput = document.querySelector("#manual-qr-form input[name='csrfmiddlewaretoken']");
 
     let html5Scanner = null;
@@ -42,13 +42,13 @@ document.addEventListener("DOMContentLoaded", function () {
         startBtn.disabled = false;
     }
 
-    async function submitToken(token) {
+    async function submitAttendance(payload, emptyMessage) {
         if (isSubmitting) {
             return;
         }
-        const cleaned = (token || "").trim();
-        if (!cleaned) {
-            showFeedback("error", "Please scan a valid QR code or enter a session code.");
+        const value = (payload.token || payload.session_code || "").trim();
+        if (!value) {
+            showFeedback("error", emptyMessage);
             return;
         }
 
@@ -60,10 +60,10 @@ document.addEventListener("DOMContentLoaded", function () {
                     "Content-Type": "application/json",
                     "X-CSRFToken": csrfInput ? csrfInput.value : "",
                 },
-                body: JSON.stringify({ token: cleaned }),
+                body: JSON.stringify(payload),
             });
             const data = await response.json();
-            showFeedback(data.status || "error", data.message || "Unable to verify QR code.");
+            showFeedback(data.status || "error", data.message || "Unable to mark attendance.");
 
             if (response.status === 201) {
                 setTimeout(function () {
@@ -79,7 +79,7 @@ document.addEventListener("DOMContentLoaded", function () {
 
     startBtn.addEventListener("click", async function () {
         if (typeof Html5Qrcode === "undefined") {
-            showFeedback("error", "Camera QR scanner library failed to load. Use manual code entry below.");
+            showFeedback("error", "Camera QR scanner library failed to load. Enter the Session Code below.");
             return;
         }
 
@@ -97,7 +97,10 @@ document.addEventListener("DOMContentLoaded", function () {
                 { fps: 10, qrbox: { width: 220, height: 220 } },
                 async function (decodedText) {
                     await stopScanner();
-                    await submitToken(decodedText);
+                    await submitAttendance(
+                        { token: decodedText },
+                        "Scanned QR code is empty."
+                    );
                 },
                 function () {
                     // Ignore per-frame scan misses
@@ -107,7 +110,7 @@ document.addEventListener("DOMContentLoaded", function () {
         } catch (err) {
             startBtn.disabled = false;
             stopBtn.classList.add("d-none");
-            showFeedback("error", "Could not access device camera. Allow camera permission or enter code manually.");
+            showFeedback("error", "Could not access device camera. Allow camera permission or enter the Session Code below.");
         }
     });
 
@@ -117,6 +120,9 @@ document.addEventListener("DOMContentLoaded", function () {
 
     manualForm.addEventListener("submit", function (event) {
         event.preventDefault();
-        submitToken(manualInput.value);
+        submitAttendance(
+            { session_code: manualInput ? manualInput.value : "" },
+            "Please enter the Session Code shown by your faculty."
+        );
     });
 });

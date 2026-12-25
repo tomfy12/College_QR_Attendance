@@ -150,7 +150,7 @@
                         </div>
                     {% elif active_session %}
                         <div class="alert small mb-3" style="background-color: #F7F3EA; border: 1px solid rgba(182, 154, 98, 0.5); color: #252B29;">
-                            Active session: <strong>{{ active_session.subject.code }} – {{ active_session.subject.name }}</strong>. Scan the faculty QR code below.
+                            Active session: <strong>{{ active_session.subject.code }} – {{ active_session.subject.name }}</strong>. Scan the QR code or enter the Session Code below.
                         </div>
                     {% else %}
                         <p class="small mb-3" style="color: #5F6965;">
@@ -171,11 +171,11 @@
                         </button>
                     </div>
 
-                    <form id="manual-qr-form" class="pt-2 border-top" style="border-color: #E5E8E3 !important;">
+                    <form id="manual-qr-form" method="post" action="{% url 'attendance:scan_qr' %}" class="pt-2 border-top" style="border-color: #E5E8E3 !important;">
                         {% csrf_token %}
-                        <label for="manual-qr-token" class="form-label small mb-1">Or enter session code manually</label>
+                        <label for="manual-session-code" class="form-label small mb-1">Or enter Session Code</label>
                         <div class="input-group input-group-sm">
-                            <input type="text" id="manual-qr-token" class="form-control" placeholder="Paste faculty session code">
+                            <input type="text" id="manual-session-code" name="session_code" class="form-control text-uppercase" placeholder="e.g. K7M9P2" autocomplete="off">
                             <button type="submit" class="btn btn-nu-outline">Submit</button>
                         </div>
                     </form>
