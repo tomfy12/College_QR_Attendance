@@ -481,6 +481,23 @@ body {
     border-radius: 0.65rem;
 }
 
+.qr-reader-box {
+    width: 100%;
+    min-height: 160px;
+    background-color: var(--nu-bg);
+    border: 1px dashed #CBD2CC;
+    border-radius: 0.65rem;
+    overflow: hidden;
+}
+
+.qr-preview-img {
+    max-width: 220px;
+    border: 1px solid var(--nu-border);
+    border-radius: 0.65rem;
+    padding: 0.5rem;
+    background-color: var(--nu-white);
+}
+
 @media (max-width: 575.98px) {
     .auth-card {
         padding: 1.5rem !important;

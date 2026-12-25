@@ -1,0 +1,36 @@
+{% extends "base_auth.html" %}
+
+{% block title %}Faculty Login – Noble University{% endblock %}
+{% block subtitle %}Faculty &amp; Admin Attendance Console{% endblock %}
+
+{% block content %}
+<div class="text-center mb-3">
+    <span class="nu-accent-pill">Staff / Faculty Portal</span>
+</div>
+
+<form method="post">
+    {% csrf_token %}
+
+    <div class="mb-3">
+        <label for="id_faculty_username" class="form-label">Faculty Username</label>
+        <input type="text" name="username" id="id_faculty_username" class="form-control" placeholder="Enter staff username" required>
+    </div>
+
+    <div class="mb-3">
+        <label for="id_faculty_password" class="form-label">Password</label>
+        <div class="password-field-wrapper">
+            <input type="password" name="password" id="id_faculty_password" class="form-control" placeholder="Enter password" required>
+            {% include "partials/password_toggle_btn.html" with target_id="id_faculty_password" %}
+        </div>
+    </div>
+
+    <button type="submit" class="btn btn-nu w-100 py-2 mt-2">Faculty Login</button>
+</form>
+
+<div class="auth-divider"></div>
+
+<p class="text-center small mb-0" style="color: #5F6965;">
+    Are you a student?
+    <a href="{% url 'accounts:login' %}" class="link-nu">Student Login</a>
+</p>
+{% endblock %}

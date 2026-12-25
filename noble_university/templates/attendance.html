@@ -1,4 +1,5 @@
 {% extends "dashboard.html" %}
+{% load static %}
 
 {% block title %}Attendance – Noble University{% endblock %}
 {% block page_heading %}Attendance Overview{% endblock %}
@@ -130,27 +131,54 @@
 
     <!-- QR Code Scanning Section -->
     <div class="col-lg-5">
-        <div class="nu-card h-100 d-flex flex-column">
+        <div class="nu-card h-100 d-flex flex-column" id="qr-scanner-card" data-scan-url="{% url 'attendance:scan_qr' %}">
             <div class="nu-card-header d-flex justify-content-between align-items-center">
                 <h5 class="mb-0 brand-title">QR Code Attendance</h5>
-                <span class="nu-accent-pill">Phase 4 Upcoming</span>
+                {% if already_marked_active %}
+                    <span class="badge rounded-pill badge-present px-3 py-1">Session Marked</span>
+                {% elif active_session %}
+                    <span class="nu-accent-pill">Session Active</span>
+                {% else %}
+                    <span class="nu-accent-pill">Ready</span>
+                {% endif %}
             </div>
             <div class="p-3 p-md-4 flex-grow-1 d-flex flex-column justify-content-between">
                 <div>
-                    <p class="small mb-3" style="color: #5F6965;">
-                        When an instructor starts an attendance session, you can scan the session QR code here to verify and record your presence.
-                    </p>
-                    <div class="nu-empty-box p-4 text-center">
-                        <div class="stat-icon-box stat-icon-green mx-auto mb-3">
-                            <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                                <rect width="5" height="5" x="3" y="3" rx="1"/><rect width="5" height="5" x="16" y="3" rx="1"/><rect width="5" height="5" x="3" y="16" rx="1"/><path d="M21 16h-3a2 2 0 0 0-2 2v3"/><path d="M21 21v.01"/><path d="M12 7v3a2 2 0 0 1-2 2H7"/><path d="M3 12h.01"/><path d="M12 3h.01"/><path d="M12 16v.01"/><path d="M16 12h1"/><path d="M21 12v.01"/><path d="M12 21v-1"/>
-                            </svg>
+                    {% if already_marked_active %}
+                        <div class="alert alert-success small mb-3">
+                            Attendance has already been recorded for <strong>{{ active_session.subject.code }} – {{ active_session.subject.name }}</strong>. No additional scan is required.
                         </div>
-                        <div class="fw-semibold mb-1" style="color: #174A3B;">QR Scanner Area</div>
-                        <p class="small mb-0" style="color: #5F6965;">
-                            Camera QR scanning and faculty session validation will be activated in Phase 4. All dashboard sections remain accessible at all times.
+                    {% elif active_session %}
+                        <div class="alert small mb-3" style="background-color: #F7F3EA; border: 1px solid rgba(182, 154, 98, 0.5); color: #252B29;">
+                            Active session: <strong>{{ active_session.subject.code }} – {{ active_session.subject.name }}</strong>. Scan the faculty QR code below.
+                        </div>
+                    {% else %}
+                        <p class="small mb-3" style="color: #5F6965;">
+                            No class QR session is active right now. You can browse all portal sections freely or start the scanner when your instructor displays a QR code.
                         </p>
+                    {% endif %}
+
+                    <div id="qr-scan-feedback" class="alert d-none small mb-3" role="alert"></div>
+
+                    <div id="qr-reader" class="qr-reader-box mb-3"></div>
+
+                    <div class="d-flex flex-wrap gap-2 mb-3">
+                        <button type="button" id="start-scan-btn" class="btn btn-nu btn-sm flex-grow-1">
+                            Start Camera Scanner
+                        </button>
+                        <button type="button" id="stop-scan-btn" class="btn btn-outline-secondary btn-sm d-none">
+                            Stop Scanner
+                        </button>
                     </div>
+
+                    <form id="manual-qr-form" class="pt-2 border-top" style="border-color: #E5E8E3 !important;">
+                        {% csrf_token %}
+                        <label for="manual-qr-token" class="form-label small mb-1">Or enter session code manually</label>
+                        <div class="input-group input-group-sm">
+                            <input type="text" id="manual-qr-token" class="form-control" placeholder="Paste faculty session code">
+                            <button type="submit" class="btn btn-nu-outline">Submit</button>
+                        </div>
+                    </form>
                 </div>
             </div>
         </div>
@@ -202,4 +230,9 @@
         {% endif %}
     </div>
 </div>
+{% endblock %}
+
+{% block extra_js %}
+<script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+<script src="{% static 'js/scanner.js' %}"></script>
 {% endblock %}

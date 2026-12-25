@@ -16,4 +16,11 @@
     <a href="{% url 'accounts:login' %}" class="btn btn-nu py-2">Student Login</a>
     <a href="{% url 'accounts:signup' %}" class="btn btn-nu-outline py-2">New Student Sign Up</a>
 </div>
+
+<div class="auth-divider"></div>
+
+<p class="text-center small mb-0" style="color: #5F6965;">
+    Faculty or Admin?
+    <a href="{% url 'attendance:faculty_login' %}" class="link-nu">Open Faculty Console</a>
+</p>
 {% endblock %}

@@ -38,8 +38,12 @@
 
 <div class="auth-divider"></div>
 
-<p class="text-center small mb-0" style="color: #5F6965;">
+<p class="text-center small mb-2" style="color: #5F6965;">
     New student at Noble University?
     <a href="{% url 'accounts:signup' %}" class="link-nu">Sign up here</a>
+</p>
+<p class="text-center small mb-0" style="color: #5F6965;">
+    Faculty or Admin?
+    <a href="{% url 'attendance:faculty_login' %}" class="link-nu">Faculty Portal</a>
 </p>
 {% endblock %}
