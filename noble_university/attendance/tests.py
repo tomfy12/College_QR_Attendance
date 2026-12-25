@@ -426,3 +426,186 @@ class QRAttendanceBackendTests(TestCase):
             HTTP_HOST="localhost",
         )
         self.assertEqual(locked_res.status_code, 429)
+
+    def test_close_session_marks_only_eligible_unmarked_students_absent(self):
+        other_course = Course.objects.create(
+            code="MCA",
+            name="Master of Computer Applications",
+            duration_years=2,
+        )
+
+        # Eligible student 1 (BCA Sem 5) -> will scan PRESENT
+        self.student.course = self.course
+        self.student.semester = 5
+        self.student.save(update_fields=["course", "semester"])
+
+        # Eligible student 2 (BCA Sem 5) -> will NOT scan -> becomes ABSENT
+        absent_user = User.objects.create_user(
+            username="NU2024BCA022",
+            email="absent22@example.com",
+            password="StudentPassword#2026",
+        )
+        absent_student = Student.objects.create(
+            user=absent_user,
+            enrolment_number="NU2024BCA022",
+            full_name="Absent Student",
+            course=self.course,
+            semester=5,
+        )
+
+        # Different semester student (BCA Sem 3) -> must NOT be marked absent
+        other_sem_user = User.objects.create_user(
+            username="NU2024BCA023",
+            email="sem3@example.com",
+            password="StudentPassword#2026",
+        )
+        other_sem_student = Student.objects.create(
+            user=other_sem_user,
+            enrolment_number="NU2024BCA023",
+            full_name="Other Sem Student",
+            course=self.course,
+            semester=3,
+        )
+
+        # Different course student (MCA Sem 5) -> must NOT be marked absent
+        other_course_user = User.objects.create_user(
+            username="NU2024MCA024",
+            email="mca5@example.com",
+            password="StudentPassword#2026",
+        )
+        other_course_student = Student.objects.create(
+            user=other_course_user,
+            enrolment_number="NU2024MCA024",
+            full_name="Other Course Student",
+            course=other_course,
+            semester=5,
+        )
+
+        # Unassigned student (no course/semester) -> must NOT be marked absent
+        unassigned_user = User.objects.create_user(
+            username="NU2024NEW025",
+            email="unassigned25@example.com",
+            password="StudentPassword#2026",
+        )
+        unassigned_student = Student.objects.create(
+            user=unassigned_user,
+            enrolment_number="NU2024NEW025",
+            full_name="Unassigned Student",
+        )
+
+        raw_token = generate_session_token()
+        raw_code = generate_session_code()
+        session = QRSession.objects.create(
+            subject=self.subject,
+            created_by=self.faculty_user,
+            token_hash=hash_qr_token(raw_token),
+            session_code_hash=hash_qr_token(raw_code),
+            expires_at=timezone.now() + timedelta(minutes=5),
+            is_active=True,
+        )
+
+        # Student 1 marks attendance via Session Code (PRESENT)
+        self.client.force_login(self.student_user)
+        mark_res = self.client.post(
+            reverse("attendance:scan_qr"),
+            data={"session_code": raw_code},
+            HTTP_HOST="localhost",
+        )
+        self.assertEqual(mark_res.status_code, 201)
+
+        # Unauthorized student cannot close session
+        unauth_close = self.client.post(
+            reverse("attendance:faculty_dashboard"),
+            data={"action": "close", "session_id": session.id},
+            HTTP_HOST="localhost",
+        )
+        self.assertRedirects(
+            unauth_close, reverse("attendance:faculty_login"), fetch_redirect_response=False
+        )
+        session.refresh_from_db()
+        self.assertTrue(session.is_active)
+        self.assertEqual(
+            Attendance.objects.filter(session=session, status=Attendance.STATUS_ABSENT).count(),
+            0,
+        )
+
+        # Faculty closes session -> absent_student marked ABSENT, student stays PRESENT
+        self.client.post(
+            reverse("attendance:faculty_login"),
+            data={"username": "faculty1", "password": "FacultyPassword#2026"},
+            HTTP_HOST="localhost",
+        )
+        close_res = self.client.post(
+            reverse("attendance:faculty_dashboard"),
+            data={
+                "action": "close",
+                "session_id": session.id,
+                "course_id": other_course.id,
+                "semester": 3,
+            },
+            follow=True,
+            HTTP_HOST="localhost",
+        )
+        self.assertEqual(close_res.status_code, 200)
+        session.refresh_from_db()
+        self.assertFalse(session.is_active)
+
+        present_rec = Attendance.objects.get(student=self.student, session=session)
+        self.assertEqual(present_rec.status, Attendance.STATUS_PRESENT)
+
+        absent_rec = Attendance.objects.get(student=absent_student, session=session)
+        self.assertEqual(absent_rec.status, Attendance.STATUS_ABSENT)
+
+        self.assertFalse(
+            Attendance.objects.filter(student=other_sem_student, session=session).exists()
+        )
+        self.assertFalse(
+            Attendance.objects.filter(student=other_course_student, session=session).exists()
+        )
+        self.assertFalse(
+            Attendance.objects.filter(student=unassigned_student, session=session).exists()
+        )
+
+        # Closing a second time creates no duplicates
+        second_close = self.client.post(
+            reverse("attendance:faculty_dashboard"),
+            data={"action": "close", "session_id": session.id},
+            follow=True,
+            HTTP_HOST="localhost",
+        )
+        self.assertEqual(second_close.status_code, 200)
+        self.assertEqual(Attendance.objects.filter(session=session).count(), 2)
+
+        # After closure, neither QR scan nor manual Session Code works
+        self.client.force_login(other_sem_user)
+        late_qr = self.client.post(
+            reverse("attendance:scan_qr"),
+            data={"token": raw_token},
+            HTTP_HOST="localhost",
+        )
+        self.assertEqual(late_qr.status_code, 400)
+
+        late_code = self.client.post(
+            reverse("attendance:scan_qr"),
+            data={"session_code": raw_code},
+            HTTP_HOST="localhost",
+        )
+        self.assertEqual(late_code.status_code, 400)
+
+        # Verify calendar dots: PRESENT -> dot-present, ABSENT -> dot-absent, no record -> neither
+        self.client.force_login(self.student_user)
+        present_page = self.client.get(reverse("attendance:attendance_home"), HTTP_HOST="localhost")
+        self.assertContains(present_page, 'dot-present" title="Present"')
+        self.assertNotContains(present_page, 'dot-absent" title="Absent"')
+
+        self.client.force_login(absent_user)
+        absent_page = self.client.get(reverse("attendance:attendance_home"), HTTP_HOST="localhost")
+        self.assertContains(absent_page, 'dot-absent" title="Absent"')
+        self.assertNotContains(absent_page, 'dot-present" title="Present"')
+
+        self.client.force_login(unassigned_user)
+        no_record_page = self.client.get(
+            reverse("attendance:attendance_home"), HTTP_HOST="localhost"
+        )
+        self.assertNotContains(no_record_page, 'dot-present" title="Present"')
+        self.assertNotContains(no_record_page, 'dot-absent" title="Absent"')

@@ -16,6 +16,7 @@ from django.views.decorators.csrf import ensure_csrf_cookie
 from django.views.decorators.http import require_POST
 
 from academics.models import Subject
+from accounts.models import Student
 from accounts.views import student_login_required
 
 from .models import Attendance, QRSession
@@ -308,6 +309,50 @@ def faculty_logout_view(request):
     return redirect("attendance:faculty_login")
 
 
+def _close_session_and_mark_absentees(session_id, user):
+    with transaction.atomic():
+        filters = {"id": session_id}
+        if not user.is_superuser:
+            filters["created_by"] = user
+        session_to_close = get_object_or_404(
+            QRSession.objects.select_for_update().select_related(
+                "subject", "subject__course"
+            ),
+            **filters,
+        )
+        if not session_to_close.is_active:
+            return session_to_close, 0, False
+
+        eligible_students = Student.objects.filter(
+            course=session_to_close.subject.course,
+            semester=session_to_close.subject.semester,
+        )
+        marked_student_ids = set(
+            Attendance.objects.filter(session=session_to_close).values_list(
+                "student_id", flat=True
+            )
+        )
+        session_date = timezone.localdate(session_to_close.created_at)
+        absent_records = [
+            Attendance(
+                student=student,
+                subject=session_to_close.subject,
+                session=session_to_close,
+                date=session_date,
+                status=Attendance.STATUS_ABSENT,
+                remarks=f"{session_to_close.subject.code} - {session_to_close.subject.name}",
+            )
+            for student in eligible_students
+            if student.id not in marked_student_ids
+        ]
+        if absent_records:
+            Attendance.objects.bulk_create(absent_records, ignore_conflicts=True)
+
+        session_to_close.is_active = False
+        session_to_close.save(update_fields=["is_active"])
+        return session_to_close, len(absent_records), True
+
+
 @faculty_required
 def faculty_dashboard(request):
     if request.method == "POST":
@@ -315,14 +360,18 @@ def faculty_dashboard(request):
 
         if action == "close":
             session_id = request.POST.get("session_id")
-            session_to_close = get_object_or_404(
-                QRSession, id=session_id, created_by=request.user
+            session_to_close, absent_count, closed_now = (
+                _close_session_and_mark_absentees(session_id, request.user)
             )
-            session_to_close.is_active = False
-            session_to_close.save(update_fields=["is_active"])
             request.session.pop(f"qr_preview_{session_to_close.id}", None)
             request.session.pop(f"qr_code_text_{session_to_close.id}", None)
-            messages.info(request, "Attendance session closed.")
+            if closed_now:
+                messages.info(
+                    request,
+                    f"Attendance session closed. Marked {absent_count} student(s) absent.",
+                )
+            else:
+                messages.info(request, "This attendance session is already closed.")
             return redirect(f"{request.path}?session={session_to_close.id}")
 
         subject_id = request.POST.get("subject_id")
