@@ -27,6 +27,7 @@ def student_login_required(view_func):
     return wrapper
 
 
+@never_cache
 def home_view(request):
     if request.user.is_authenticated and hasattr(request.user, "student_profile"):
         return redirect("attendance:attendance_home")

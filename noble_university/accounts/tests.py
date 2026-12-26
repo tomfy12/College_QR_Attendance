@@ -30,6 +30,10 @@ class StudentAuthTests(TestCase):
         self.assertContains(home_response, reverse("accounts:login"))
         self.assertContains(home_response, reverse("attendance:faculty_login"))
         self.assertContains(home_response, reverse("accounts:signup"))
+        self.assertIn("no-store", home_response.get("Cache-Control", ""))
+        self.assertContains(home_response, 'id="welcome-intro" class="welcome-screen"')
+        self.assertContains(home_response, 'id="welcome-timer-fill"')
+        self.assertContains(home_response, 'id="portal-selection" class="welcome-screen welcome-hidden d-none"')
 
     def test_login_and_signup_pages_share_campus_background(self):
         login_response = self.client.get(reverse("accounts:login"), HTTP_HOST="localhost")

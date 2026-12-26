@@ -278,7 +278,15 @@ body {
     height: 100%;
     background-color: var(--nu-gold);
     transform-origin: left center;
+    transform: scaleX(0);
+}
+
+#welcome-intro.intro-timer-running .welcome-timer-fill {
     animation: nuIntroProgress 4s linear forwards;
+}
+
+.welcome-hidden {
+    display: none !important;
 }
 
 .btn-welcome-gold {
