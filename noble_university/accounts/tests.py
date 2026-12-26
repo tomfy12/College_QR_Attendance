@@ -15,29 +15,59 @@ from .models import Student
 
 
 class StudentAuthTests(TestCase):
+    def test_welcome_intro_page_renders_official_assets_and_portal_choices(self):
+        home_response = self.client.get(reverse("home"), HTTP_HOST="localhost")
+        self.assertEqual(home_response.status_code, 200)
+        self.assertContains(home_response, "NOBLE UNIVERSITY")
+        self.assertContains(home_response, "Welcome to Noble University")
+        self.assertContains(home_response, "Empowering Minds. Building Futures.")
+        self.assertContains(home_response, "Get Started")
+        self.assertContains(home_response, "Skip Intro")
+        self.assertContains(home_response, "Replay Welcome Intro")
+        self.assertContains(home_response, "welcome_intro.js")
+        self.assertContains(home_response, "Noble-University-Only-Logo.png")
+        self.assertContains(home_response, "NU-website-Banner-V2.webp")
+        self.assertContains(home_response, reverse("accounts:login"))
+        self.assertContains(home_response, reverse("attendance:faculty_login"))
+        self.assertContains(home_response, reverse("accounts:signup"))
+
     def test_login_and_signup_pages_share_campus_background(self):
         login_response = self.client.get(reverse("accounts:login"), HTTP_HOST="localhost")
         signup_response = self.client.get(reverse("accounts:signup"), HTTP_HOST="localhost")
+        faculty_response = self.client.get(
+            reverse("attendance:faculty_login"), HTTP_HOST="localhost"
+        )
         reset_response = self.client.get(
             reverse("accounts:password_reset"), HTTP_HOST="localhost"
         )
 
         self.assertEqual(login_response.status_code, 200)
         self.assertEqual(signup_response.status_code, 200)
+        self.assertEqual(faculty_response.status_code, 200)
         self.assertEqual(reset_response.status_code, 200)
 
-        for res in (login_response, signup_response):
+        for res in (login_response, signup_response, faculty_response):
             self.assertContains(res, 'class="auth-page"')
             self.assertContains(res, "css/style.css")
+            self.assertContains(res, "Noble-University-Only-Logo.png")
+            self.assertContains(res, "NU-website-Banner-V2.webp")
 
-        css_path = Path(settings.BASE_DIR) / "static" / "css" / "style.css"
-        campus_img = Path(settings.BASE_DIR) / "static" / "images" / "campus.jpg"
+        logo_img = (
+            Path(settings.BASE_DIR) / "static" / "images" / "Noble-University-Only-Logo.png"
+        )
+        campus_img = (
+            Path(settings.BASE_DIR) / "static" / "images" / "NU-website-Banner-V2.webp"
+        )
+        welcome_js = Path(settings.BASE_DIR) / "static" / "js" / "welcome_intro.js"
+        self.assertTrue(logo_img.exists())
+        self.assertGreater(logo_img.stat().st_size, 0)
         self.assertTrue(campus_img.exists())
         self.assertGreater(campus_img.stat().st_size, 0)
-        self.assertIn("../images/campus.jpg", css_path.read_text(encoding="utf-8"))
+        self.assertTrue(welcome_js.exists())
 
         self.assertContains(login_response, "Enrolment Number")
         self.assertContains(signup_response, "Confirm Password")
+        self.assertContains(faculty_response, "Faculty Username")
         self.assertContains(login_response, "password_toggle.js")
         self.assertContains(login_response, 'data-target="id_password"')
         self.assertContains(login_response, "icon-eye")
@@ -45,6 +75,8 @@ class StudentAuthTests(TestCase):
         self.assertContains(signup_response, "password_toggle.js")
         self.assertContains(signup_response, 'data-target="id_password"')
         self.assertContains(signup_response, 'data-target="id_confirm_password"')
+        self.assertContains(faculty_response, "password_toggle.js")
+        self.assertContains(faculty_response, 'data-target="id_faculty_password"')
 
     def test_signup_validations_unique_enrolment_unique_email_and_password_hash(self):
         payload = {

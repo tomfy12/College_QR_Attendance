@@ -1,7 +1,16 @@
 {% extends "base_auth.html" %}
 
 {% block title %}Student Registration – Noble University{% endblock %}
-{% block subtitle %}Create Student Account{% endblock %}
+{% block portal_badge %}New Student Registration{% endblock %}
+{% block form_heading %}Create Student Account{% endblock %}
+{% block subtitle %}Register your Noble University enrolment details{% endblock %}
+
+{% block panel_content %}
+    <h2 class="h4 fw-bold mb-2">Join Noble University Portal</h2>
+    <p class="small mb-3" style="color: rgba(255, 255, 255, 0.86);">
+        Create your student account once using your unique university enrolment number to access all academic tools.
+    </p>
+{% endblock %}
 
 {% block content %}
 <form method="post" novalidate>
@@ -26,7 +35,7 @@
         </div>
     {% endfor %}
 
-    <button type="submit" class="btn btn-nu w-100 py-2 mt-2">Register</button>
+    <button type="submit" class="btn btn-nu w-100 py-2 mt-1">Register</button>
 </form>
 
 <div class="auth-divider"></div>

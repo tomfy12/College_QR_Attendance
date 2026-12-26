@@ -9,23 +9,54 @@
     <link rel="stylesheet" href="{% static 'css/style.css' %}">
 </head>
 <body class="auth-page">
-    <div class="auth-card p-4 p-sm-5">
-        <div class="text-center mb-4">
-            <div class="nu-crest mb-3">NU</div>
-            <h3 class="brand-title mb-1">Noble University</h3>
-            <p class="small mb-0" style="color: #5F6965;">{% block subtitle %}Student Attendance Portal{% endblock %}</p>
-        </div>
+    <div class="auth-split-shell">
+        <div class="row g-0">
+            <!-- Left Official Campus & Logo Panel -->
+            <div class="col-lg-5 auth-brand-panel">
+                <img src="{% static 'images/NU-website-Banner-V2.webp' %}" alt="Noble University Campus" class="auth-campus-img">
+                <div class="auth-brand-overlay"></div>
 
-        {% if messages %}
-            {% for message in messages %}
-                <div class="alert alert-{% if message.tags == 'error' %}danger{% else %}{{ message.tags|default:'info' }}{% endif %} alert-dismissible fade show py-2 small" role="alert">
-                    {{ message }}
-                    <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+                <div class="auth-brand-inner d-flex align-items-center gap-3">
+                    <div class="nu-logo-badge">
+                        <img src="{% static 'images/Noble-University-Only-Logo.png' %}" alt="Noble University Official Logo" class="nu-logo-img">
+                    </div>
+                    <div>
+                        <div class="fw-bold small text-uppercase" style="color: #B69A62; letter-spacing: 0.14em;">NOBLE UNIVERSITY</div>
+                        <div class="small" style="color: rgba(255, 255, 255, 0.85);">Student Attendance Portal</div>
+                    </div>
                 </div>
-            {% endfor %}
-        {% endif %}
 
-        {% block content %}{% endblock %}
+                <div class="auth-brand-inner mt-4">
+                    {% block panel_content %}
+                        <h2 class="h4 fw-bold mb-2">Welcome to Noble University</h2>
+                        <p class="small mb-3" style="color: rgba(255, 255, 255, 0.86);">
+                            Empowering Minds. Building Futures. Access your academic attendance and portal services securely.
+                        </p>
+                    {% endblock %}
+                    <a href="{% url 'home' %}" class="auth-panel-link">&larr; Back to Portal Selection</a>
+                </div>
+            </div>
+
+            <!-- Right Form Panel -->
+            <div class="col-lg-7 auth-form-panel">
+                <div class="mb-4">
+                    <span class="nu-accent-pill mb-2">{% block portal_badge %}University Portal{% endblock %}</span>
+                    <h3 class="brand-title mb-1">{% block form_heading %}Noble University{% endblock %}</h3>
+                    <p class="small mb-0" style="color: #5F6965;">{% block subtitle %}Student Attendance Portal{% endblock %}</p>
+                </div>
+
+                {% if messages %}
+                    {% for message in messages %}
+                        <div class="alert alert-{% if message.tags == 'error' %}danger{% else %}{{ message.tags|default:'info' }}{% endif %} alert-dismissible fade show py-2 small" role="alert">
+                            {{ message }}
+                            <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+                        </div>
+                    {% endfor %}
+                {% endif %}
+
+                {% block content %}{% endblock %}
+            </div>
+        </div>
     </div>
 
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>

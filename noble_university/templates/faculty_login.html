@@ -1,13 +1,18 @@
 {% extends "base_auth.html" %}
 
 {% block title %}Faculty Login – Noble University{% endblock %}
-{% block subtitle %}Faculty &amp; Admin Attendance Console{% endblock %}
+{% block portal_badge %}Staff / Faculty Portal{% endblock %}
+{% block form_heading %}Faculty Sign In{% endblock %}
+{% block subtitle %}Access the Faculty &amp; Admin Attendance Console{% endblock %}
+
+{% block panel_content %}
+    <h2 class="h4 fw-bold mb-2">Faculty Attendance Console</h2>
+    <p class="small mb-3" style="color: rgba(255, 255, 255, 0.86);">
+        Generate timed QR and session codes for lectures, monitor live check-ins, and finalize class attendance.
+    </p>
+{% endblock %}
 
 {% block content %}
-<div class="text-center mb-3">
-    <span class="nu-accent-pill">Staff / Faculty Portal</span>
-</div>
-
 <form method="post">
     {% csrf_token %}
 

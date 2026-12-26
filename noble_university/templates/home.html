@@ -1,26 +1,102 @@
-{% extends "base_auth.html" %}
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Welcome to Noble University – Student Attendance Portal</title>
+    <script>
+        try {
+            if (sessionStorage.getItem("nu_welcome_intro_seen") === "true") {
+                document.documentElement.classList.add("intro-seen");
+            }
+        } catch (e) {}
+    </script>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="{% static 'css/style.css' %}">
+</head>
+<body class="welcome-body">
+    <!-- Skippable Welcome Introduction -->
+    <section id="welcome-intro" class="welcome-screen">
+        <img src="{% static 'images/NU-website-Banner-V2.webp' %}" alt="Noble University Campus" class="welcome-bg-img">
+        <div class="welcome-bg-overlay"></div>
 
-{% block title %}Welcome – Noble University{% endblock %}
-{% block subtitle %}Student Attendance Management System{% endblock %}
+        <div class="welcome-content-card text-center">
+            <div class="nu-logo-badge nu-logo-badge-lg mx-auto mb-3">
+                <img src="{% static 'images/Noble-University-Only-Logo.png' %}" alt="Noble University Official Logo" class="nu-logo-img">
+            </div>
 
-{% block content %}
-<div class="text-center mb-3">
-    <span class="nu-accent-pill">Academic Student Portal</span>
-</div>
+            <div class="welcome-eyebrow mb-2">NOBLE UNIVERSITY</div>
+            <h1 class="display-6 fw-bold mb-2">Welcome to Noble University</h1>
+            <p class="welcome-tagline mb-3">Empowering Minds. Building Futures.</p>
+            <p class="welcome-subtext small mb-4">
+                Your academic journey starts here. Access your university portal and stay connected with your learning experience.
+            </p>
 
-<p class="text-center small mb-4" style="color: #5F6965;">
-    Access your attendance overview, weekly timetable, course details, and fee information from one unified university portal.
-</p>
+            <div class="welcome-timer-track mb-4" aria-hidden="true">
+                <div class="welcome-timer-fill"></div>
+            </div>
 
-<div class="d-grid gap-2">
-    <a href="{% url 'accounts:login' %}" class="btn btn-nu py-2">Student Login</a>
-    <a href="{% url 'accounts:signup' %}" class="btn btn-nu-outline py-2">New Student Sign Up</a>
-</div>
+            <div class="d-flex flex-wrap justify-content-center gap-3">
+                <button type="button" id="btn-get-started" class="btn btn-welcome-gold">
+                    Get Started
+                </button>
+                <button type="button" id="btn-skip-intro" class="btn btn-welcome-ghost">
+                    Skip Intro
+                </button>
+            </div>
+        </div>
+    </section>
 
-<div class="auth-divider"></div>
+    <!-- Portal Selection Screen -->
+    <section id="portal-selection" class="welcome-screen d-none">
+        <img src="{% static 'images/NU-website-Banner-V2.webp' %}" alt="Noble University Campus" class="welcome-bg-img">
+        <div class="welcome-bg-overlay"></div>
 
-<p class="text-center small mb-0" style="color: #5F6965;">
-    Faculty or Admin?
-    <a href="{% url 'attendance:faculty_login' %}" class="link-nu">Open Faculty Console</a>
-</p>
-{% endblock %}
+        <div class="portal-select-card">
+            <div class="text-center mb-4">
+                <div class="nu-logo-badge mx-auto mb-3" style="width: 66px; height: 66px;">
+                    <img src="{% static 'images/Noble-University-Only-Logo.png' %}" alt="Noble University Official Logo" class="nu-logo-img">
+                </div>
+                <div class="small fw-bold text-uppercase mb-1" style="color: #B69A62; letter-spacing: 0.14em;">
+                    NOBLE UNIVERSITY
+                </div>
+                <h2 class="h4 brand-title mb-1">Student Attendance Management System</h2>
+                <p class="small mb-0" style="color: #5F6965;">Choose your portal to continue</p>
+            </div>
+
+            <div class="d-flex flex-column gap-3 mb-4">
+                <a href="{% url 'accounts:login' %}" class="portal-choice-box">
+                    <div>
+                        <div class="fw-bold" style="color: #174A3B;">Student Login</div>
+                        <small style="color: #5F6965;">Mark QR attendance, view timetable, courses &amp; fees</small>
+                    </div>
+                    <span class="btn btn-nu btn-sm px-3">Enter</span>
+                </a>
+
+                <a href="{% url 'attendance:faculty_login' %}" class="portal-choice-box">
+                    <div>
+                        <div class="fw-bold" style="color: #174A3B;">Faculty Login</div>
+                        <small style="color: #5F6965;">Generate QR sessions &amp; track class attendance</small>
+                    </div>
+                    <span class="btn btn-nu-outline btn-sm px-3">Enter</span>
+                </a>
+            </div>
+
+            <div class="text-center small mb-3" style="color: #5F6965;">
+                New student?
+                <a href="{% url 'accounts:signup' %}" class="link-nu">Create Student Account</a>
+            </div>
+
+            <div class="text-center pt-3 border-top" style="border-color: #E5E8E3 !important;">
+                <button type="button" id="btn-replay-intro" class="btn btn-link btn-sm link-nu p-0">
+                    Replay Welcome Intro
+                </button>
+            </div>
+        </div>
+    </section>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="{% static 'js/welcome_intro.js' %}"></script>
+</body>
+</html>
