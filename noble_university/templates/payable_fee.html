@@ -1,33 +1,203 @@
 {% extends "dashboard.html" %}
+{% load fee_tags %}
 
 {% block title %}Total Payable Fee – Noble University{% endblock %}
 {% block page_heading %}Fee Section – Total Payable Fee{% endblock %}
-{% block page_subheading %}Track total course fee, paid amount, and remaining balance{% endblock %}
+{% block page_subheading %}Track total course fee, admission fee, amount paid, and remaining balance{% endblock %}
 
 {% block content %}
-<div class="nu-card">
-    <div class="nu-card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
-        <div>
-            <h5 class="mb-0 brand-title">Payable Fee Summary</h5>
-            <small style="color: #5F6965;">Total fee structure and remaining balance</small>
-        </div>
-        <div class="d-flex align-items-center gap-2">
-            <span class="nu-accent-pill">Phase 6 Upcoming</span>
+{% if fee_account is None %}
+    <div class="nu-card">
+        <div class="nu-card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
+            <div>
+                <h5 class="mb-0 brand-title">Payable Fee Summary</h5>
+                <small style="color: #5F6965;">Total fee structure and remaining balance</small>
+            </div>
             <a href="{% url 'fees:fee_receipt' %}" class="btn btn-nu-outline btn-sm">Fee Receipts</a>
         </div>
-    </div>
-    <div class="p-4">
-        <div class="nu-empty-box p-4 text-center">
-            <div class="stat-icon-box stat-icon-green mx-auto mb-3">
-                <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                    <rect width="20" height="14" x="2" y="5" rx="2"/><line x1="2" x2="22" y1="10" y2="10"/>
-                </svg>
+        <div class="p-4">
+            <div class="nu-empty-box p-4 text-center">
+                <h6 class="fw-bold mb-1" style="color: #252B29;">Fee Account Not Assigned Yet</h6>
+                <p class="small mb-0" style="color: #5F6965;">
+                    Your fee account has not yet been assigned. Please contact the university accounts office for assistance.
+                </p>
             </div>
-            <h6 class="fw-bold mb-1" style="color: #252B29;">Payable Fee Module Ready for Phase 6</h6>
-            <p class="small mb-0" style="color: #5F6965;">
-                Your total course fee, amount already paid, and remaining balance calculations will be connected in Phase 6.
-            </p>
         </div>
     </div>
-</div>
+{% else %}
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+        <div class="d-flex flex-wrap align-items-center gap-2">
+            <span class="nu-accent-pill">{{ fee_account.course.name }} ({{ fee_account.course.code }})</span>
+            {% if admission_batch %}
+                <span class="nu-accent-pill">{{ admission_batch }} Batch</span>
+            {% endif %}
+            <span class="badge rounded-pill badge-present px-3 py-2">Semester {{ fee_current_semester }}</span>
+        </div>
+        <a href="{% url 'fees:fee_receipt' %}" class="btn btn-nu-outline btn-sm">View Fee Receipts</a>
+    </div>
+
+    <!-- Fee Summary Cards -->
+    <div class="row g-3 mb-4">
+        <div class="col-sm-6 col-xl">
+            <div class="stat-card p-3 h-100">
+                <div class="small fw-semibold mb-1" style="color: #5F6965;">Total Course Fee</div>
+                <div class="fs-5 fw-bold" style="color: #174A3B;">{{ course_fee_total|inr }}</div>
+                <small style="color: #5F6965;">6 semesters × ₹20,000</small>
+            </div>
+        </div>
+        <div class="col-sm-6 col-xl">
+            <div class="stat-card p-3 h-100">
+                <div class="small fw-semibold mb-1" style="color: #5F6965;">Admission Fee</div>
+                <div class="fs-5 fw-bold" style="color: #174A3B;">{{ fee_account.admission_fee|inr }}</div>
+                <small style="color: #5F6965;">One-time admission charge</small>
+            </div>
+        </div>
+        <div class="col-sm-6 col-xl">
+            <div class="stat-card p-3 h-100">
+                <div class="small fw-semibold mb-1" style="color: #5F6965;">Total Standard Fee</div>
+                <div class="fs-5 fw-bold" style="color: #252B29;">{{ fee_account.regular_total_fee|inr }}</div>
+                <small style="color: #5F6965;">Course + Admission fee</small>
+            </div>
+        </div>
+        <div class="col-sm-6 col-xl">
+            <div class="stat-card p-3 h-100">
+                <div class="small fw-semibold mb-1" style="color: #5F6965;">Total Amount Paid</div>
+                <div class="fs-5 fw-bold" style="color: #198754;">{{ fee_account.amount_received|inr }}</div>
+                <small style="color: #5F6965;">Completed valid payments</small>
+            </div>
+        </div>
+        <div class="col-sm-6 col-xl">
+            <div class="stat-card p-3 h-100">
+                <div class="small fw-semibold mb-1" style="color: #5F6965;">Remaining Balance</div>
+                <div class="fs-5 fw-bold" style="color: #B42318;">{{ fee_account.remaining_balance|inr }}</div>
+                <small style="color: #5F6965;">Balance payable</small>
+            </div>
+        </div>
+    </div>
+
+    <!-- Admission Fee & Discount Details -->
+    <div class="row g-3 mb-4">
+        <div class="col-lg-7">
+            <div class="nu-card h-100">
+                <div class="nu-card-header">
+                    <h5 class="mb-0 brand-title">Admission Fee</h5>
+                    <small style="color: #5F6965;">One-time admission fee status</small>
+                </div>
+                <div class="p-4">
+                    <div class="table-responsive">
+                        <table class="table nu-table align-middle mb-0">
+                            <thead>
+                                <tr>
+                                    <th>Scheduled Amount</th>
+                                    <th>Amount Paid</th>
+                                    <th>Payment Date</th>
+                                    <th>Status</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr>
+                                    <td class="fw-semibold">{{ fee_account.admission_fee|inr }}</td>
+                                    <td class="fw-semibold">{{ fee_account.admission_paid|inr }}</td>
+                                    <td>
+                                        {% if admission_payment_date %}
+                                            {{ admission_payment_date|date:"d F Y" }}
+                                        {% else %}
+                                            —
+                                        {% endif %}
+                                    </td>
+                                    <td>
+                                        {% if fee_account.admission_status == "PAID" %}
+                                            <span class="badge rounded-pill badge-present">PAID</span>
+                                        {% elif fee_account.admission_status == "PARTIAL" %}
+                                            <span class="badge rounded-pill badge-partial">PARTIAL</span>
+                                        {% else %}
+                                            <span class="badge rounded-pill badge-absent">NOT PAID</span>
+                                        {% endif %}
+                                    </td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-lg-5">
+            <div class="nu-card h-100">
+                <div class="nu-card-header">
+                    <h5 class="mb-0 brand-title">Discount Details</h5>
+                    <small style="color: #5F6965;">One-time full payment policy</small>
+                </div>
+                <div class="p-4">
+                    {% if fee_account.discount_claimed %}
+                        <span class="badge rounded-pill badge-present mb-2">Discount Claimed</span>
+                        <p class="small mb-1 fw-semibold" style="color: #252B29;">
+                            {{ fee_account.discount_amount|inr }} discount applied.
+                        </p>
+                        <p class="small mb-0" style="color: #5F6965;">
+                            Final payable fee after discount: <strong>{{ fee_account.total_payable|inr }}</strong>.
+                        </p>
+                    {% elif fee_account.discount_eligible %}
+                        <span class="badge rounded-pill badge-partial mb-2">Eligible ({{ fee_account.discount_amount|inr }} Discount)</span>
+                        <p class="small mb-0" style="color: #5F6965;">
+                            This {{ fee_account.discount_amount|inr }} discount applies only if the full discounted fee
+                            (<strong>{{ fee_account.discounted_total_fee|inr }}</strong>) is paid in a single genuine transaction before any genuine installment payment.
+                        </p>
+                    {% else %}
+                        <span class="badge rounded-pill" style="background-color: #E5E8E3; color: #252B29;">Standard Fee Plan</span>
+                        <p class="small mt-2 mb-0" style="color: #5F6965;">
+                            No one-time full-payment discount is assigned to this fee account. Standard total fee applies:
+                            <strong>{{ fee_account.regular_total_fee|inr }}</strong>.
+                        </p>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Semester-wise Fee Breakdown (Semesters 1–6) -->
+    <div class="nu-card">
+        <div class="nu-card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
+            <div>
+                <h5 class="mb-0 brand-title">Semester-wise Fee Details</h5>
+                <small style="color: #5F6965;">Semesters 1 to 6 schedule, paid amount, remaining amount, and status</small>
+            </div>
+            <span class="nu-accent-pill">Current Semester: Semester {{ fee_current_semester }}</span>
+        </div>
+        <div class="p-4">
+            <div class="table-responsive">
+                <table class="table nu-table align-middle mb-0">
+                    <thead>
+                        <tr>
+                            <th>Semester</th>
+                            <th>Scheduled Fee</th>
+                            <th>Amount Paid</th>
+                            <th>Remaining Amount</th>
+                            <th>Payment Status</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for sem in semester_fees %}
+                            <tr>
+                                <td class="fw-semibold">Semester {{ sem.semester_number }}</td>
+                                <td>{{ sem.scheduled_amount|inr }}</td>
+                                <td>{{ sem.amount_paid|inr }}</td>
+                                <td class="fw-semibold">{{ sem.remaining_amount|inr }}</td>
+                                <td>
+                                    {% if sem.status == "PAID" %}
+                                        <span class="badge rounded-pill badge-present">PAID</span>
+                                    {% elif sem.status == "PARTIAL" %}
+                                        <span class="badge rounded-pill badge-partial">PARTIAL</span>
+                                    {% else %}
+                                        <span class="badge rounded-pill badge-absent">NOT PAID</span>
+                                    {% endif %}
+                                </td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+{% endif %}
 {% endblock %}

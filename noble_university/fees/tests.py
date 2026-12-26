@@ -19,6 +19,7 @@ from .models import (
     create_fee_account_for_student,
     record_fee_payment,
     reverse_fee_receipt,
+    seed_demo_receipts_for_fee,
 )
 
 
@@ -410,3 +411,260 @@ class FeeManagementBackendTests(TestCase):
         self.assertEqual(payable_res.status_code, 200)
         self.assertEqual(payable_res.context["fee_account"], fee_one)
         self.assertEqual(len(payable_res.context["semester_fees"]), 6)
+
+    def test_batch_wise_demo_seeding_idempotency_and_balances(self):
+        batches = [
+            ("240430911", 2024, 6, "₹1,05,000", "₹20,000"),
+            ("250430911", 2025, 5, "₹85,000", "₹40,000"),
+            ("260430911", 2026, 3, "₹45,000", "₹80,000"),
+            ("270430911", 2027, 1, "₹5,000", "₹1,20,000"),
+        ]
+        created_students = []
+        for enrol, _, _, _, _ in batches:
+            user = User.objects.create_user(
+                username=enrol,
+                email=f"{enrol}@example.com",
+                password="StudentPassword#2026",
+            )
+            st = Student.objects.create(
+                user=user,
+                enrolment_number=enrol,
+                full_name=f"Batch {enrol[:2]} Student",
+                course=self.bca,
+                semester=5,
+            )
+            create_fee_account_for_student(st)
+            created_students.append((st, enrol))
+
+        # Unsupported prefix student & unassigned student
+        bad_prefix_user = User.objects.create_user(
+            username="990430911",
+            email="990430911@example.com",
+            password="StudentPassword#2026",
+        )
+        bad_prefix_student = Student.objects.create(
+            user=bad_prefix_user,
+            enrolment_number="990430911",
+            full_name="Unsupported Prefix Student",
+            course=self.bca,
+            semester=5,
+        )
+        bad_prefix_fee = create_fee_account_for_student(bad_prefix_student)
+
+        no_fee_user = User.objects.create_user(
+            username="240431999",
+            email="nofee@example.com",
+            password="StudentPassword#2026",
+        )
+        Student.objects.create(
+            user=no_fee_user,
+            enrolment_number="240431999",
+            full_name="No Fee Student",
+        )
+
+        # Genuine receipt on self.student must stay is_demo=False and untouched
+        create_fee_account_for_student(self.student)
+        genuine = record_fee_payment(
+            fee=self.student.fee_account,
+            staff_user=self.staff_user,
+            component=FeeReceipt.COMPONENT_ADMISSION,
+            amount_received=Decimal("5000.00"),
+            payment_method=FeeReceipt.METHOD_CASH,
+            receipt_number="GEN-ADM-001",
+        )
+        self.assertFalse(genuine.is_demo)
+
+        call_command("seed_demo_fees")
+        total_after_first = FeeReceipt.objects.count()
+        # Re-running must produce zero duplicates
+        call_command("seed_demo_fees")
+        self.assertEqual(FeeReceipt.objects.count(), total_after_first)
+
+        # Unsupported prefix & unassigned got 0 demo receipts
+        self.assertEqual(bad_prefix_fee.receipts.filter(is_demo=True).count(), 0)
+        self.assertEqual(FeeReceipt.objects.filter(student__user=no_fee_user).count(), 0)
+
+        # Genuine receipt remained untouched and is_demo=False
+        genuine.refresh_from_db()
+        self.assertFalse(genuine.is_demo)
+        self.assertEqual(genuine.receipt_number, "GEN-ADM-001")
+        self.assertEqual(
+            self.student.fee_account.receipts.filter(
+                component=FeeReceipt.COMPONENT_ADMISSION, is_demo=True
+            ).count(),
+            0,
+        )
+
+        # No Semester 6 demo receipt generated anywhere
+        self.assertEqual(
+            FeeReceipt.objects.filter(is_demo=True, semester_number=6).count(), 0
+        )
+
+        # Every demo receipt uses UPI, unique receipt_number & unique transaction_reference
+        demo_receipts = FeeReceipt.objects.filter(is_demo=True)
+        self.assertEqual(
+            demo_receipts.exclude(payment_method=FeeReceipt.METHOD_UPI).count(), 0
+        )
+        rec_nums = list(demo_receipts.values_list("receipt_number", flat=True))
+        tx_refs = list(demo_receipts.values_list("transaction_reference", flat=True))
+        self.assertEqual(len(rec_nums), len(set(rec_nums)))
+        self.assertEqual(len(tx_refs), len(set(tx_refs)))
+
+        # Verify each batch's receipt count, dates, UI display (Semester 6), and totals
+        for st, enrol in created_students:
+            st.refresh_from_db()
+            self.assertEqual(st.semester, 5)  # DB operational semester stays 5
+            batch_cfg = [b for b in batches if b[0] == enrol][0]
+            _, batch_year, expected_count, expected_paid, expected_rem = batch_cfg
+
+            self.assertEqual(st.fee_account.receipts.filter(is_demo=True).count(), expected_count)
+            self.client.force_login(st.user)
+
+            list_res = self.client.get(reverse("fees:fee_receipt"), HTTP_HOST="localhost")
+            self.assertEqual(list_res.status_code, 200)
+            self.assertContains(list_res, "Semester 6")
+            self.assertContains(list_res, f"{batch_year} Batch")
+            self.assertNotContains(
+                list_res,
+                "Simulated demonstration receipts are displayed below for portal review",
+            )
+            self.assertNotContains(list_res, "badge-demo")
+            self.assertEqual(list_res.context["receipts"].count(), expected_count)
+
+            payable_res = self.client.get(reverse("fees:payable_fee"), HTTP_HOST="localhost")
+            self.assertEqual(payable_res.status_code, 200)
+            self.assertContains(payable_res, "Semester 6")
+            self.assertNotContains(payable_res, "DEMO – NOT VALID AS PROOF OF PAYMENT")
+            self.assertContains(payable_res, "₹1,20,000")
+            self.assertContains(payable_res, "₹5,000")
+            self.assertContains(payable_res, "₹1,25,000")
+            self.assertContains(payable_res, expected_paid)
+            self.assertContains(payable_res, expected_rem)
+            self.assertContains(payable_res, "NOT PAID")
+
+        # Verify exact batch dates on 2025, 2026, 2027 batches
+        sem_dates_2025 = list(
+            FeeReceipt.objects.filter(student__enrolment_number="250430911", is_demo=True)
+            .order_by("payment_date", "semester_number")
+            .values_list("component", "semester_number", "payment_date")
+        )
+        self.assertEqual(
+            sem_dates_2025,
+            [
+                ("ADMISSION", None, date(2025, 6, 15)),
+                ("SEMESTER", 1, date(2025, 11, 15)),
+                ("SEMESTER", 2, date(2026, 5, 15)),
+                ("SEMESTER", 3, date(2026, 11, 15)),
+                ("SEMESTER", 4, date(2027, 5, 15)),
+            ],
+        )
+        sem_dates_2026 = list(
+            FeeReceipt.objects.filter(student__enrolment_number="260430911", is_demo=True)
+            .order_by("payment_date", "semester_number")
+            .values_list("component", "semester_number", "payment_date")
+        )
+        self.assertEqual(
+            sem_dates_2026,
+            [
+                ("ADMISSION", None, date(2026, 6, 15)),
+                ("SEMESTER", 1, date(2026, 11, 15)),
+                ("SEMESTER", 2, date(2027, 5, 15)),
+            ],
+        )
+        sem_dates_2027 = list(
+            FeeReceipt.objects.filter(student__enrolment_number="270430911", is_demo=True)
+            .values_list("component", "semester_number", "payment_date")
+        )
+        self.assertEqual(sem_dates_2027, [("ADMISSION", None, date(2027, 6, 15))])
+
+    def test_receipt_detail_download_security_reversal_unassigned_and_demo_discount_isolation(self):
+        fee_one = create_fee_account_for_student(self.student)
+        fee_one.discount_eligible = True
+        fee_one.save(update_fields=["discount_eligible"])
+        create_fee_account_for_student(self.other_student)
+
+        no_fee_user = User.objects.create_user(
+            username="240431888",
+            email="nofee2@example.com",
+            password="StudentPassword#2026",
+        )
+        Student.objects.create(
+            user=no_fee_user,
+            enrolment_number="240431888",
+            full_name="Unassigned Fee Student",
+        )
+
+        # Seed demo receipts for student & other_student
+        seed_demo_receipts_for_fee(fee=fee_one, staff_user=self.staff_user)
+        seed_demo_receipts_for_fee(fee=self.other_student.fee_account, staff_user=self.staff_user)
+
+        # Demo receipts must NOT block genuine discount eligibility
+        fee_one.refresh_from_db()
+        self.assertTrue(fee_one.can_claim_discount())
+
+        sample_demo = fee_one.receipts.filter(is_demo=True, semester_number=1).first()
+        other_demo = self.other_student.fee_account.receipts.filter(is_demo=True).first()
+
+        self.client.force_login(self.student_user)
+        detail_res = self.client.get(
+            reverse("fees:receipt_detail", args=[sample_demo.pk]),
+            HTTP_HOST="localhost",
+        )
+        self.assertEqual(detail_res.status_code, 200)
+        self.assertContains(detail_res, "DEMO – NOT VALID AS PROOF OF PAYMENT")
+        self.assertContains(detail_res, sample_demo.receipt_number)
+        self.assertContains(detail_res, sample_demo.transaction_reference)
+        self.assertContains(detail_res, "UPI")
+        self.assertContains(detail_res, "Semester 6")
+
+        download_res = self.client.get(
+            reverse("fees:receipt_download", args=[sample_demo.pk]),
+            HTTP_HOST="localhost",
+        )
+        self.assertEqual(download_res.status_code, 200)
+        self.assertIn("attachment;", download_res.get("Content-Disposition", ""))
+        self.assertContains(download_res, "DEMO – NOT VALID AS PROOF OF PAYMENT")
+        self.assertContains(download_res, sample_demo.receipt_number)
+
+        # Cross-student receipt access must return 404
+        forbidden_detail = self.client.get(
+            reverse("fees:receipt_detail", args=[other_demo.pk]),
+            HTTP_HOST="localhost",
+        )
+        forbidden_download = self.client.get(
+            reverse("fees:receipt_download", args=[other_demo.pk]),
+            HTTP_HOST="localhost",
+        )
+        self.assertEqual(forbidden_detail.status_code, 404)
+        self.assertEqual(forbidden_download.status_code, 404)
+
+        # Reversed receipt must be excluded from completed receipt listing
+        reverse_fee_receipt(
+            receipt=sample_demo, reason="Demo test reversal", staff_user=self.staff_user
+        )
+        list_res = self.client.get(reverse("fees:fee_receipt"), HTTP_HOST="localhost")
+        self.assertNotContains(list_res, sample_demo.receipt_number)
+
+        # Genuine discount claim still succeeds because genuine_amount_received == 0
+        disc_receipt = record_fee_payment(
+            fee=fee_one,
+            staff_user=self.staff_user,
+            component=FeeReceipt.COMPONENT_DISCOUNT_LUMP_SUM,
+            amount_received=Decimal("122000.00"),
+            payment_method=FeeReceipt.METHOD_BANK_TRANSFER,
+            transaction_reference="NEFT-GEN-DISC-1",
+        )
+        self.assertFalse(disc_receipt.is_demo)
+        genuine_detail = self.client.get(
+            reverse("fees:receipt_detail", args=[disc_receipt.pk]),
+            HTTP_HOST="localhost",
+        )
+        self.assertEqual(genuine_detail.status_code, 200)
+        self.assertNotContains(genuine_detail, "DEMO – NOT VALID AS PROOF OF PAYMENT")
+
+        # Unassigned student sees clear message without errors
+        self.client.force_login(no_fee_user)
+        for url_name in ("fees:fee_receipt", "fees:payable_fee"):
+            res = self.client.get(reverse(url_name), HTTP_HOST="localhost")
+            self.assertEqual(res.status_code, 200)
+            self.assertContains(res, "Your fee account has not yet been assigned.")

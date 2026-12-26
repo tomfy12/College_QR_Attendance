@@ -137,6 +137,7 @@ class FeeReceiptAdmin(admin.ModelAdmin):
         "payment_date",
         "payment_method",
         "payment_status",
+        "is_demo",
         "is_reversed",
         "created_by",
     )
@@ -144,6 +145,7 @@ class FeeReceiptAdmin(admin.ModelAdmin):
         "component",
         "payment_method",
         "payment_status",
+        "is_demo",
         "is_reversed",
         "payment_date",
     )
@@ -172,6 +174,7 @@ class FeeReceiptAdmin(admin.ModelAdmin):
                 "payment_status",
                 "original_total_fee",
                 "discount_applied",
+                "is_demo",
                 "is_reversed",
                 "created_by",
                 "created_at",

@@ -1,33 +1,101 @@
 {% extends "dashboard.html" %}
+{% load fee_tags %}
 
-{% block title %}Fee Receipt – Noble University{% endblock %}
-{% block page_heading %}Fee Section – Fee Receipt{% endblock %}
-{% block page_subheading %}Review completed fee transactions and official receipt details{% endblock %}
+{% block title %}Fee Receipts – Noble University{% endblock %}
+{% block page_heading %}Fee Section – Fee Receipts{% endblock %}
+{% block page_subheading %}Review your payment receipts and transaction history{% endblock %}
 
 {% block content %}
 <div class="nu-card">
     <div class="nu-card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
         <div>
-            <h5 class="mb-0 brand-title">Fee Receipts</h5>
-            <small style="color: #5F6965;">Receipt number, payment date, amount paid, and payment details</small>
+            <h5 class="mb-0 brand-title">Completed Fee Receipts</h5>
+            <small style="color: #5F6965;">Receipt number, payment date, component, amount paid, and payment details</small>
         </div>
-        <div class="d-flex align-items-center gap-2">
-            <span class="nu-accent-pill">Phase 6 Upcoming</span>
+        <div class="d-flex flex-wrap align-items-center gap-2">
+            {% if admission_batch %}
+                <span class="nu-accent-pill">{{ admission_batch }} Batch</span>
+            {% endif %}
+            {% if fee_current_semester %}
+                <span class="badge rounded-pill badge-present px-3 py-2">Semester {{ fee_current_semester }}</span>
+            {% endif %}
             <a href="{% url 'fees:payable_fee' %}" class="btn btn-nu-outline btn-sm">Total Payable Fee</a>
         </div>
     </div>
+
     <div class="p-4">
-        <div class="nu-empty-box p-4 text-center">
-            <div class="stat-icon-box stat-icon-gold mx-auto mb-3">
-                <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                    <path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1Z"/><path d="M8 7h8"/><path d="M8 11h8"/><path d="M8 15h5"/>
-                </svg>
+        {% if fee_account is None %}
+            <div class="nu-empty-box p-4 text-center">
+                <h6 class="fw-bold mb-1" style="color: #252B29;">Fee Account Not Assigned Yet</h6>
+                <p class="small mb-0" style="color: #5F6965;">
+                    Your fee account has not yet been assigned. Please contact the university accounts office for assistance.
+                </p>
             </div>
-            <h6 class="fw-bold mb-1" style="color: #252B29;">Fee Receipts Module Ready for Phase 6</h6>
-            <p class="small mb-0" style="color: #5F6965;">
-                Your payment receipts and transaction history will be connected to PostgreSQL in Phase 6.
-            </p>
-        </div>
+        {% else %}
+            {% if has_demo_receipts %}
+                <div class="demo-receipt-warning mb-4" role="note">
+                    <div class="fw-bold text-uppercase small mb-0">DEMO – NOT VALID AS PROOF OF PAYMENT</div>
+                </div>
+            {% endif %}
+
+            {% if receipts %}
+                <div class="table-responsive">
+                    <table class="table nu-table align-middle mb-0">
+                        <thead>
+                            <tr>
+                                <th>Receipt Number</th>
+                                <th>Payment Date</th>
+                                <th>Fee Component</th>
+                                <th>Semester</th>
+                                <th>Amount Paid</th>
+                                <th>Payment Method</th>
+                                <th>Status</th>
+                                <th class="text-end">Action</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for receipt in receipts %}
+                                <tr>
+                                    <td class="fw-semibold">
+                                        {{ receipt.receipt_number }}
+                                    </td>
+                                    <td>{{ receipt.payment_date|date:"d F Y" }}</td>
+                                    <td>{{ receipt.get_component_display }}</td>
+                                    <td>
+                                        {% if receipt.semester_number %}
+                                            Semester {{ receipt.semester_number }}
+                                        {% else %}
+                                            —
+                                        {% endif %}
+                                    </td>
+                                    <td class="fw-semibold">{{ receipt.amount_received|inr }}</td>
+                                    <td>{{ receipt.get_payment_method_display }}</td>
+                                    <td>
+                                        {% if receipt.payment_status == "PAID" %}
+                                            <span class="badge rounded-pill badge-present">PAID</span>
+                                        {% else %}
+                                            <span class="badge rounded-pill badge-partial">PARTIAL</span>
+                                        {% endif %}
+                                    </td>
+                                    <td class="text-end">
+                                        <a href="{% url 'fees:receipt_detail' receipt.pk %}" class="btn btn-nu-outline btn-sm">
+                                            View Receipt
+                                        </a>
+                                    </td>
+                                </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            {% else %}
+                <div class="nu-empty-box p-4 text-center">
+                    <h6 class="fw-bold mb-1" style="color: #252B29;">No Completed Fee Receipts Yet</h6>
+                    <p class="small mb-0" style="color: #5F6965;">
+                        No completed payment receipts have been recorded for your fee account yet.
+                    </p>
+                </div>
+            {% endif %}
+        {% endif %}
     </div>
 </div>
 {% endblock %}

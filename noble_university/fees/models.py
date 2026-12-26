@@ -19,6 +19,47 @@ DEFAULT_DISCOUNT_AMOUNT = Decimal("3000.00")
 BCA_TOTAL_SEMESTERS = 6
 SEMESTER_GAP_MONTHS = 6
 
+BATCH_PREFIX_MAP = {
+    "24": 2024,
+    "25": 2025,
+    "26": 2026,
+    "27": 2027,
+}
+
+# Batch-wise simulated payment dates (Admission + Semesters paid to date)
+DEMO_PAYMENT_SCHEDULES = {
+    2024: [
+        ("ADMISSION", None, date(2024, 6, 15), DEFAULT_ADMISSION_FEE),
+        ("SEMESTER", 1, date(2024, 11, 15), DEFAULT_SEMESTER_FEE),
+        ("SEMESTER", 2, date(2025, 5, 15), DEFAULT_SEMESTER_FEE),
+        ("SEMESTER", 3, date(2025, 11, 15), DEFAULT_SEMESTER_FEE),
+        ("SEMESTER", 4, date(2026, 5, 15), DEFAULT_SEMESTER_FEE),
+        ("SEMESTER", 5, date(2026, 11, 15), DEFAULT_SEMESTER_FEE),
+    ],
+    2025: [
+        ("ADMISSION", None, date(2025, 6, 15), DEFAULT_ADMISSION_FEE),
+        ("SEMESTER", 1, date(2025, 11, 15), DEFAULT_SEMESTER_FEE),
+        ("SEMESTER", 2, date(2026, 5, 15), DEFAULT_SEMESTER_FEE),
+        ("SEMESTER", 3, date(2026, 11, 15), DEFAULT_SEMESTER_FEE),
+        ("SEMESTER", 4, date(2027, 5, 15), DEFAULT_SEMESTER_FEE),
+    ],
+    2026: [
+        ("ADMISSION", None, date(2026, 6, 15), DEFAULT_ADMISSION_FEE),
+        ("SEMESTER", 1, date(2026, 11, 15), DEFAULT_SEMESTER_FEE),
+        ("SEMESTER", 2, date(2027, 5, 15), DEFAULT_SEMESTER_FEE),
+    ],
+    2027: [
+        ("ADMISSION", None, date(2027, 6, 15), DEFAULT_ADMISSION_FEE),
+    ],
+}
+
+
+def get_admission_batch(enrolment_number):
+    cleaned = (enrolment_number or "").strip()
+    if len(cleaned) < 2 or not cleaned[:2].isdigit():
+        return None
+    return BATCH_PREFIX_MAP.get(cleaned[:2])
+
 
 def add_months(source_date, months):
     month_index = source_date.month - 1 + months
@@ -70,12 +111,18 @@ class Fee(models.Model):
     def valid_receipts(self):
         return self.receipts.filter(is_reversed=False)
 
+    def genuine_receipts(self):
+        return self.receipts.filter(is_reversed=False, is_demo=False)
+
     @property
-    def regular_total_fee(self):
-        semester_total = self.semester_fees.aggregate(total=Sum("scheduled_amount"))[
+    def course_fee_total(self):
+        return self.semester_fees.aggregate(total=Sum("scheduled_amount"))[
             "total"
         ] or Decimal("0.00")
-        return self.admission_fee + semester_total
+
+    @property
+    def regular_total_fee(self):
+        return self.admission_fee + self.course_fee_total
 
     @property
     def effective_discount(self):
@@ -94,7 +141,20 @@ class Fee(models.Model):
         return max(self.regular_total_fee - self.effective_discount, Decimal("0.00"))
 
     @property
+    def genuine_amount_received(self):
+        return self.genuine_receipts().aggregate(total=Sum("amount_received"))[
+            "total"
+        ] or Decimal("0.00")
+
+    @property
     def amount_received(self):
+        if (
+            self.discount_claimed
+            and self.genuine_receipts()
+            .filter(component=FeeReceipt.COMPONENT_DISCOUNT_LUMP_SUM)
+            .exists()
+        ):
+            return self.genuine_amount_received
         return self.valid_receipts().aggregate(total=Sum("amount_received"))[
             "total"
         ] or Decimal("0.00")
@@ -105,9 +165,12 @@ class Fee(models.Model):
 
     @property
     def admission_paid(self):
-        if self.discount_claimed and self.valid_receipts().filter(
-            component=FeeReceipt.COMPONENT_DISCOUNT_LUMP_SUM
-        ).exists():
+        if (
+            self.discount_claimed
+            and self.genuine_receipts()
+            .filter(component=FeeReceipt.COMPONENT_DISCOUNT_LUMP_SUM)
+            .exists()
+        ):
             return self.admission_fee
         return self.valid_receipts().filter(
             component=FeeReceipt.COMPONENT_ADMISSION
@@ -129,7 +192,7 @@ class Fee(models.Model):
         return (
             self.discount_eligible
             and not self.discount_claimed
-            and self.amount_received == Decimal("0.00")
+            and self.genuine_amount_received == Decimal("0.00")
         )
 
     def __str__(self):
@@ -186,7 +249,7 @@ class SemesterFee(models.Model):
     def amount_paid(self):
         if (
             self.fee.discount_claimed
-            and self.fee.valid_receipts()
+            and self.fee.genuine_receipts()
             .filter(component=FeeReceipt.COMPONENT_DISCOUNT_LUMP_SUM)
             .exists()
         ):
@@ -285,6 +348,7 @@ class FeeReceipt(models.Model):
     discount_applied = models.DecimalField(
         max_digits=10, decimal_places=2, default=Decimal("0.00")
     )
+    is_demo = models.BooleanField(default=False)
     is_reversed = models.BooleanField(default=False)
     created_by = models.ForeignKey(
         User,
@@ -533,7 +597,7 @@ def record_fee_payment(
                 raise ValidationError("This student is not eligible for the discount.")
             if locked_fee.discount_claimed:
                 raise ValidationError("This discount has already been claimed.")
-            if locked_fee.amount_received > Decimal("0.00"):
+            if locked_fee.genuine_amount_received > Decimal("0.00"):
                 raise ValidationError(
                     "Students with existing partial or semester payments cannot claim the lump-sum discount."
                 )
@@ -601,3 +665,93 @@ def reverse_fee_receipt(*, receipt, reason, staff_user):
             locked_receipt.semester_fee.recalculate_status()
 
         return reversal
+
+
+def seed_demo_receipts_for_fee(*, fee, staff_user):
+    if not staff_user or not staff_user.is_authenticated or not staff_user.is_staff:
+        raise PermissionDenied("Only authorized staff can seed demo fee receipts.")
+
+    batch = get_admission_batch(fee.student.enrolment_number)
+    if batch is None:
+        return 0, None
+
+    schedule = DEMO_PAYMENT_SCHEDULES.get(batch, [])
+    created_count = 0
+
+    with transaction.atomic():
+        locked_fee = (
+            Fee.objects.select_for_update()
+            .select_related("student", "course")
+            .get(pk=fee.pk)
+        )
+        if locked_fee.discount_claimed:
+            return 0, batch
+
+        enrol = locked_fee.student.enrolment_number.strip().upper()
+
+        for component, sem_num, pay_date, amount in schedule:
+            suffix = "ADM" if sem_num is None else f"S{sem_num}"
+            rec_no = f"DEMO-{enrol}-{suffix}"
+            tx_ref = f"DEMO-UPI-{enrol}-{suffix}"
+
+            if FeeReceipt.objects.filter(
+                Q(receipt_number=rec_no) | Q(transaction_reference=tx_ref)
+            ).exists():
+                continue
+
+            if FeeReceipt.objects.filter(
+                fee=locked_fee,
+                component=component,
+                semester_number=sem_num,
+                is_reversed=False,
+            ).exists():
+                continue
+
+            sem_fee = None
+            if component == FeeReceipt.COMPONENT_SEMESTER:
+                sem_fee = (
+                    locked_fee.semester_fees.select_for_update()
+                    .filter(semester_number=sem_num)
+                    .first()
+                )
+                if sem_fee is None or sem_fee.amount_paid >= sem_fee.scheduled_amount:
+                    continue
+                if amount > sem_fee.remaining_amount:
+                    continue
+                prev_paid = sem_fee.amount_paid
+                remaining_after = sem_fee.scheduled_amount - prev_paid - amount
+            else:
+                if locked_fee.admission_remaining <= Decimal("0.00"):
+                    continue
+                if amount > locked_fee.admission_remaining:
+                    continue
+                prev_paid = locked_fee.admission_paid
+                remaining_after = locked_fee.admission_remaining - amount
+
+            status = (
+                FeeReceipt.STATUS_PAID
+                if remaining_after == Decimal("0.00")
+                else FeeReceipt.STATUS_PARTIAL
+            )
+            FeeReceipt.objects.create(
+                receipt_number=rec_no,
+                student=locked_fee.student,
+                fee=locked_fee,
+                component=component,
+                semester_fee=sem_fee,
+                semester_number=sem_num,
+                amount_received=amount,
+                payment_date=pay_date,
+                payment_method=FeeReceipt.METHOD_UPI,
+                transaction_reference=tx_ref,
+                previous_amount_paid=prev_paid,
+                remaining_amount_after=remaining_after,
+                payment_status=status,
+                is_demo=True,
+                created_by=staff_user,
+            )
+            if sem_fee is not None:
+                sem_fee.recalculate_status()
+            created_count += 1
+
+    return created_count, batch

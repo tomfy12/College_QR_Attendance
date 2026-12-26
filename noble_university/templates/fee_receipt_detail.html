@@ -1,0 +1,133 @@
+{% extends "dashboard.html" %}
+{% load static fee_tags %}
+
+{% block title %}Receipt {{ receipt.receipt_number }} – Noble University{% endblock %}
+{% block page_heading %}Fee Receipt Details{% endblock %}
+{% block page_subheading %}Official fee receipt summary, print view, and download{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3 no-print">
+    <a href="{% url 'fees:fee_receipt' %}" class="btn btn-nu-outline btn-sm">
+        ← Back to Fee Receipts
+    </a>
+    <div class="d-flex flex-wrap gap-2">
+        <button type="button" class="btn btn-nu btn-sm" onclick="window.print()">
+            Print Receipt
+        </button>
+        <a href="{% url 'fees:receipt_download' receipt.pk %}" class="btn btn-nu-outline btn-sm">
+            Download Receipt
+        </a>
+    </div>
+</div>
+
+<div class="receipt-paper p-4 p-md-5">
+    <div class="receipt-brand-header pb-3 mb-4 d-flex flex-wrap justify-content-between align-items-center gap-3">
+        <div class="d-flex align-items-center gap-3">
+            <img src="{% static 'images/Noble-University-Only-Logo.png' %}" alt="Noble University Logo" class="receipt-logo-img">
+            <div>
+                <div class="small fw-bold text-uppercase" style="color: #B69A62; letter-spacing: 0.1em;">
+                    Noble University
+                </div>
+                <h4 class="mb-0 brand-title">Student Fee Payment Receipt</h4>
+                <small style="color: #5F6965;">
+                    {% if receipt.is_demo %}Simulated Demonstration Record{% else %}Official Accounts Department Record{% endif %}
+                </small>
+            </div>
+        </div>
+        <div class="text-md-end">
+            <div class="small" style="color: #5F6965;">Receipt Number</div>
+            <div class="fw-bold fs-6" style="color: #174A3B;">{{ receipt.receipt_number }}</div>
+            {% if receipt.is_reversed %}
+                <span class="badge rounded-pill badge-absent mt-1">REVERSED</span>
+            {% elif receipt.payment_status == "PAID" %}
+                <span class="badge rounded-pill badge-present mt-1">PAID</span>
+            {% else %}
+                <span class="badge rounded-pill badge-partial mt-1">PARTIAL</span>
+            {% endif %}
+        </div>
+    </div>
+
+    {% if receipt.is_demo %}
+        <div class="demo-receipt-warning mb-4" role="note">
+            <div class="fw-bold text-uppercase small mb-1">DEMO – NOT VALID AS PROOF OF PAYMENT</div>
+            <div class="small mb-0">
+                This is a simulated demonstration receipt generated for academic project display and cannot be used as genuine proof of payment.
+            </div>
+        </div>
+    {% endif %}
+
+    {% if receipt.is_reversed %}
+        <div class="alert alert-danger mb-4" role="alert">
+            <strong>Reversed Receipt:</strong> This transaction was reversed and is excluded from your paid fee totals.
+        </div>
+    {% endif %}
+
+    <div class="row g-3 mb-4">
+        <div class="col-md-6">
+            <div class="p-3 rounded-3 h-100" style="background-color: #F6F7F3; border: 1px solid #E5E8E3;">
+                <div class="small fw-bold text-uppercase mb-2" style="color: #174A3B; letter-spacing: 0.05em;">
+                    Student Details
+                </div>
+                <div class="small mb-1"><strong>Student Name:</strong> {{ student.full_name }}</div>
+                <div class="small mb-1"><strong>Enrolment Number:</strong> {{ student.enrolment_number }}</div>
+                <div class="small mb-1">
+                    <strong>Admission Batch:</strong>
+                    {% if admission_batch %}{{ admission_batch }} Batch{% else %}—{% endif %}
+                </div>
+                <div class="small mb-1"><strong>Course Name:</strong> {{ receipt.fee.course.name }}</div>
+                <div class="small mb-0"><strong>Current Semester:</strong> Semester {{ fee_current_semester }}</div>
+            </div>
+        </div>
+        <div class="col-md-6">
+            <div class="p-3 rounded-3 h-100" style="background-color: #F6F7F3; border: 1px solid #E5E8E3;">
+                <div class="small fw-bold text-uppercase mb-2" style="color: #174A3B; letter-spacing: 0.05em;">
+                    Payment Details
+                </div>
+                <div class="small mb-1"><strong>Payment Date:</strong> {{ receipt.payment_date|date:"d F Y" }}</div>
+                <div class="small mb-1"><strong>Payment Method:</strong> {{ receipt.get_payment_method_display }}</div>
+                <div class="small mb-1">
+                    <strong>{% if receipt.is_demo %}Demo Transaction Reference:{% else %}Transaction Reference:{% endif %}</strong>
+                    {{ receipt.transaction_reference|default:"—" }}
+                </div>
+                <div class="small mb-0"><strong>Payment Status:</strong> {{ receipt.get_payment_status_display|upper }}</div>
+            </div>
+        </div>
+    </div>
+
+    <div class="table-responsive mb-3">
+        <table class="table nu-table align-middle mb-0">
+            <thead>
+                <tr>
+                    <th>Fee Component</th>
+                    <th>Semester</th>
+                    <th class="text-end">Amount Paid</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr>
+                    <td class="fw-semibold">{{ receipt.get_component_display }}</td>
+                    <td>
+                        {% if receipt.semester_number %}
+                            Semester {{ receipt.semester_number }}
+                        {% else %}
+                            Not Applicable
+                        {% endif %}
+                    </td>
+                    <td class="text-end fw-bold fs-6" style="color: #174A3B;">{{ receipt.amount_received|inr }}</td>
+                </tr>
+            </tbody>
+        </table>
+    </div>
+
+    <div class="d-flex flex-wrap justify-content-between align-items-center small pt-3 border-top" style="border-color: #E5E8E3 !important; color: #5F6965;">
+        <span>Noble University Student Portal</span>
+        <span>
+            {% if receipt.is_demo %}
+                DEMO – NOT VALID AS PROOF OF PAYMENT
+            {% else %}
+                Verified University Fee Receipt
+            {% endif %}
+        </span>
+    </div>
+</div>
+{% endblock %}
