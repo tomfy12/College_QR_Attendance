@@ -16,8 +16,10 @@
             {% if admission_batch %}
                 <span class="nu-accent-pill">{{ admission_batch }} Batch</span>
             {% endif %}
-            {% if fee_current_semester %}
-                <span class="badge rounded-pill badge-present px-3 py-2">Semester {{ fee_current_semester }}</span>
+            {% if fee_account is not None %}
+                <span class="badge rounded-pill {% if academic_status.is_starting_soon %}badge-partial{% else %}badge-present{% endif %} px-3 py-2">
+                    {{ academic_status.label }}
+                </span>
             {% endif %}
             <a href="{% url 'fees:payable_fee' %}" class="btn btn-nu-outline btn-sm">Total Payable Fee</a>
         </div>

@@ -193,6 +193,7 @@ def attendance_home(request):
 
     context = {
         "student": student,
+        "academic_status": student.academic_status,
         "active_page": "attendance",
         "attendance_percentage": attendance_percentage,
         "total_present": total_present,

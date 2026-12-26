@@ -126,7 +126,7 @@
                 <div><strong>Enrolment Number:</strong> {{ student.enrolment_number }}</div>
                 <div><strong>Admission Batch:</strong> {% if admission_batch %}{{ admission_batch }} Batch{% else %}—{% endif %}</div>
                 <div><strong>Course:</strong> {{ receipt.fee.course.name }}</div>
-                <div><strong>Current Semester:</strong> Semester {{ fee_current_semester }}</div>
+                <div><strong>Academic Status:</strong> {{ academic_status.label }}</div>
             </div>
             <div class="panel">
                 <div class="panel-title">Payment Details</div>

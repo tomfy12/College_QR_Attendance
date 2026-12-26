@@ -25,13 +25,19 @@
             <div>
                 <h5 class="mb-0 brand-title">{{ course.code }} – Weekly Class Schedule</h5>
                 <small style="color: #5F6965;">
-                    {{ course.name }}{% if semester %} · Semester {{ semester }}{% endif %}
+                    {{ course.name }}{% if academic_status.is_starting_soon or semester %} · {{ academic_status.label }}{% endif %}
                 </small>
             </div>
-            <span class="nu-accent-pill">Monday – Saturday</span>
+            <span class="nu-accent-pill">
+                {% if academic_status.is_starting_soon %}{{ academic_status.label }}{% else %}Monday – Saturday{% endif %}
+            </span>
         </div>
 
-        {% if timetable_slots %}
+        {% if academic_status.is_starting_soon %}
+            <div class="p-4 text-center small" style="color: #5F6965;">
+                Your {{ academic_status.batch_year }} batch academic session is starting soon. Your weekly timetable will be available when your batch begins.
+            </div>
+        {% elif timetable_slots %}
             <!-- Desktop & Tablet Table -->
             <div class="d-none d-md-block">
                 <div class="table-responsive">

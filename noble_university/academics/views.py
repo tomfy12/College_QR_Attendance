@@ -8,15 +8,17 @@ from .models import Subject, Timetable
 @student_login_required
 def timetable_view(request):
     student = request.user.student_profile
+    academic_status = student.academic_status
     slots = []
     grouped_days = []
+    semester = academic_status["semester"]
 
-    if student.course is not None:
+    if student.course is not None and not academic_status["is_starting_soon"]:
         slots_qs = Timetable.objects.filter(
             subject__course=student.course
         ).select_related("subject")
-        if student.semester is not None:
-            slots_qs = slots_qs.filter(subject__semester=student.semester)
+        if semester is not None:
+            slots_qs = slots_qs.filter(subject__semester=semester)
 
         slots = sorted(
             slots_qs,
@@ -40,7 +42,8 @@ def timetable_view(request):
             "student": student,
             "active_page": "timetable",
             "course": student.course,
-            "semester": student.semester,
+            "semester": semester,
+            "academic_status": academic_status,
             "timetable_slots": slots,
             "grouped_days": grouped_days,
         },
@@ -50,12 +53,14 @@ def timetable_view(request):
 @student_login_required
 def course_view(request):
     student = request.user.student_profile
+    academic_status = student.academic_status
+    semester = academic_status["semester"]
     subjects = Subject.objects.none()
 
-    if student.course is not None:
+    if student.course is not None and not academic_status["is_starting_soon"]:
         subjects = student.course.subjects.all()
-        if student.semester is not None:
-            subjects = subjects.filter(semester=student.semester)
+        if semester is not None:
+            subjects = subjects.filter(semester=semester)
 
     return render(
         request,
@@ -64,7 +69,8 @@ def course_view(request):
             "student": student,
             "active_page": "course",
             "course": student.course,
-            "semester": student.semester,
+            "semester": semester,
+            "academic_status": academic_status,
             "subjects": subjects,
         },
     )

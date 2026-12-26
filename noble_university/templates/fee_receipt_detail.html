@@ -64,7 +64,7 @@
                     {% if admission_batch %}{{ admission_batch }} Batch{% else %}—{% endif %}
                 </div>
                 <div class="small mb-1"><strong>Course:</strong> {{ receipt.fee.course.name }}</div>
-                <div class="small mb-0"><strong>Current Semester:</strong> Semester {{ fee_current_semester }}</div>
+                <div class="small mb-0"><strong>Academic Status:</strong> {{ academic_status.label }}</div>
             </div>
         </div>
         <div class="col-md-6">

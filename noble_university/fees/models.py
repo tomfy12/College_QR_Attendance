@@ -11,20 +11,13 @@ from django.db.models import Q, Sum
 from django.utils import timezone
 
 from academics.models import Course
-from accounts.models import Student
+from accounts.models import Student, get_batch_info
 
 DEFAULT_ADMISSION_FEE = Decimal("5000.00")
 DEFAULT_SEMESTER_FEE = Decimal("20000.00")
 DEFAULT_DISCOUNT_AMOUNT = Decimal("3000.00")
 BCA_TOTAL_SEMESTERS = 6
 SEMESTER_GAP_MONTHS = 6
-
-BATCH_PREFIX_MAP = {
-    "24": 2024,
-    "25": 2025,
-    "26": 2026,
-    "27": 2027,
-}
 
 # Batch-wise simulated payment dates (Admission + Semesters paid to date)
 DEMO_PAYMENT_SCHEDULES = {
@@ -55,10 +48,8 @@ DEMO_PAYMENT_SCHEDULES = {
 
 
 def get_admission_batch(enrolment_number):
-    cleaned = (enrolment_number or "").strip()
-    if len(cleaned) < 2 or not cleaned[:2].isdigit():
-        return None
-    return BATCH_PREFIX_MAP.get(cleaned[:2])
+    info = get_batch_info(enrolment_number)
+    return info["batch_year"] if info else None
 
 
 def add_months(source_date, months):

@@ -28,7 +28,11 @@
                 <small style="color: #5F6965;">Program Code: {{ course.code }}</small>
             </div>
             <span class="nu-accent-pill">
-                {% if semester %}Semester {{ semester }}{% else %}All Semesters{% endif %}
+                {% if academic_status.is_starting_soon or semester %}
+                    {{ academic_status.label }}
+                {% else %}
+                    All Semesters
+                {% endif %}
             </span>
         </div>
         <div class="p-4">
@@ -51,7 +55,7 @@
                     <div class="p-3 rounded-3 h-100" style="background-color: #F6F7F3; border: 1px solid #E5E8E3;">
                         <div class="small fw-semibold" style="color: #5F6965;">Current Semester</div>
                         <div class="fw-bold mt-1" style="color: #174A3B;">
-                            {% if semester %}Semester {{ semester }}{% else %}Not specified{% endif %}
+                            {{ academic_status.label }}
                         </div>
                     </div>
                 </div>
@@ -72,13 +76,21 @@
             <div>
                 <h5 class="mb-0 brand-title">Subject List</h5>
                 <small style="color: #5F6965;">
-                    Subjects for {{ course.code }}{% if semester %} · Semester {{ semester }}{% endif %}
+                    Subjects for {{ course.code }}{% if academic_status.is_starting_soon or semester %} · {{ academic_status.label }}{% endif %}
                 </small>
             </div>
-            <span class="badge rounded-pill badge-present px-3 py-1">{{ subjects|length }} Subject{{ subjects|length|pluralize }}</span>
+            {% if academic_status.is_starting_soon %}
+                <span class="badge rounded-pill badge-partial px-3 py-1">{{ academic_status.label }}</span>
+            {% else %}
+                <span class="badge rounded-pill badge-present px-3 py-1">{{ subjects|length }} Subject{{ subjects|length|pluralize }}</span>
+            {% endif %}
         </div>
         <div class="p-0">
-            {% if subjects %}
+            {% if academic_status.is_starting_soon %}
+                <div class="p-4 text-center small" style="color: #5F6965;">
+                    Your {{ academic_status.batch_year }} batch academic session is starting soon. Course subjects will be available when your batch begins.
+                </div>
+            {% elif subjects %}
                 <div class="table-responsive">
                     <table class="table nu-table table-hover align-middle mb-0">
                         <thead>

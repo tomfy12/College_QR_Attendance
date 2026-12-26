@@ -414,13 +414,13 @@ class FeeManagementBackendTests(TestCase):
 
     def test_batch_wise_demo_seeding_idempotency_and_balances(self):
         batches = [
-            ("240430911", 2024, 6, 6, "₹1,05,000", "₹20,000"),
-            ("250430911", 2025, 5, 5, "₹85,000", "₹40,000"),
-            ("260430911", 2026, 3, 3, "₹45,000", "₹80,000"),
-            ("270430911", 2027, 1, 1, "₹5,000", "₹1,20,000"),
+            ("240430911", 2024, 6, "Semester 6", 6, "₹1,05,000", "₹20,000"),
+            ("250430911", 2025, 4, "Semester 4", 5, "₹85,000", "₹40,000"),
+            ("260430911", 2026, 2, "Semester 2", 3, "₹45,000", "₹80,000"),
+            ("270430911", 2027, None, "Starting Soon – Your Batch", 1, "₹5,000", "₹1,20,000"),
         ]
         created_students = []
-        for enrol, _, sem, _, _, _ in batches:
+        for enrol, _, sem, _, _, _, _ in batches:
             user = User.objects.create_user(
                 username=enrol,
                 email=f"{enrol}@example.com",
@@ -510,11 +510,11 @@ class FeeManagementBackendTests(TestCase):
         self.assertEqual(len(rec_nums), len(set(rec_nums)))
         self.assertEqual(len(tx_refs), len(set(tx_refs)))
 
-        # Verify each batch's receipt count, dates, current semester, and totals
+        # Verify each batch's receipt count, dates, centralized academic status, and totals
         for st, enrol in created_students:
             st.refresh_from_db()
             batch_cfg = [b for b in batches if b[0] == enrol][0]
-            _, batch_year, expected_sem, expected_count, expected_paid, expected_rem = batch_cfg
+            _, batch_year, expected_sem, expected_label, expected_count, expected_paid, expected_rem = batch_cfg
             self.assertEqual(st.semester, expected_sem)
 
             self.assertEqual(st.fee_account.receipts.filter(is_demo=True).count(), expected_count)
@@ -522,9 +522,11 @@ class FeeManagementBackendTests(TestCase):
 
             list_res = self.client.get(reverse("fees:fee_receipt"), HTTP_HOST="localhost")
             self.assertEqual(list_res.status_code, 200)
-            self.assertEqual(list_res.context["fee_current_semester"], expected_sem)
-            self.assertContains(list_res, f"Semester {expected_sem}")
+            self.assertEqual(list_res.context["academic_status"]["label"], expected_label)
+            self.assertContains(list_res, expected_label)
             self.assertContains(list_res, f"{batch_year} Batch")
+            if batch_year == 2027:
+                self.assertNotContains(list_res, "Semester 1")
             self.assertNotContains(list_res, "DEMO – NOT VALID AS PROOF OF PAYMENT")
             self.assertNotContains(list_res, "demo-receipt-warning")
             self.assertNotContains(
@@ -536,8 +538,8 @@ class FeeManagementBackendTests(TestCase):
 
             payable_res = self.client.get(reverse("fees:payable_fee"), HTTP_HOST="localhost")
             self.assertEqual(payable_res.status_code, 200)
-            self.assertEqual(payable_res.context["fee_current_semester"], expected_sem)
-            self.assertContains(payable_res, f"Current Semester: Semester {expected_sem}")
+            self.assertEqual(payable_res.context["academic_status"]["label"], expected_label)
+            self.assertContains(payable_res, expected_label)
             self.assertContains(payable_res, "Semester 6")
             self.assertNotContains(payable_res, "DEMO – NOT VALID AS PROOF OF PAYMENT")
             self.assertNotContains(payable_res, "demo-receipt-warning")

@@ -7,7 +7,7 @@ from django.db import IntegrityError
 from django.test import TestCase
 from django.urls import reverse
 
-from accounts.models import Student
+from accounts.models import Student, sync_batch_semesters
 
 from .models import Course, Subject, Timetable
 
@@ -180,3 +180,94 @@ class AcademicsPhase5Tests(TestCase):
             Timetable.objects.count(),
         )
         self.assertEqual(counts_first, counts_second)
+
+
+class BatchSemesterMappingTests(TestCase):
+    def test_batch_based_semester_mapping_and_academics_across_all_batches(self):
+        call_command("seed_academics")
+        bca = Course.objects.get(code="BCA")
+
+        for sem in (2, 4, 5, 6):
+            self.assertEqual(Subject.objects.filter(course=bca, semester=sem).count(), 5)
+            self.assertEqual(
+                Timetable.objects.filter(subject__course=bca, subject__semester=sem).count(),
+                11,
+            )
+        self.assertEqual(Subject.objects.filter(course=bca, semester=1).count(), 0)
+
+        unassigned_user = User.objects.create_user(
+            username="240431012",
+            email="unassigned@example.com",
+            password="StrongPassword#2026",
+        )
+        unassigned_student = Student.objects.create(
+            user=unassigned_user,
+            enrolment_number="240431012",
+            full_name="Unassigned Student",
+        )
+
+        batch_cases = [
+            ("240430951", 6, "Semester 6", "BCA601", 5, 11),
+            ("250430951", 4, "Semester 4", "BCA401", 5, 11),
+            ("260430951", 2, "Semester 2", "BCA201", 5, 11),
+            ("270430951", None, "Starting Soon – Your Batch", None, 0, 0),
+        ]
+
+        students_by_enrol = {}
+        for enrol, wrong_or_init, _, _, _, _ in [
+            ("240430951", 5, None, None, None, None),
+            ("250430951", 5, None, None, None, None),
+            ("260430951", 3, None, None, None, None),
+            ("270430951", 1, None, None, None, None),
+        ]:
+            u = User.objects.create_user(
+                username=enrol,
+                email=f"{enrol}@example.com",
+                password="StrongPassword#2026",
+            )
+            students_by_enrol[enrol] = Student.objects.create(
+                user=u,
+                enrolment_number=enrol,
+                full_name=f"Student {enrol}",
+                course=bca,
+                semester=wrong_or_init,
+            )
+
+        sync_batch_semesters()
+
+        # Unassigned student must stay unassigned
+        unassigned_student.refresh_from_db()
+        self.assertIsNone(unassigned_student.course)
+        self.assertIsNone(unassigned_student.semester)
+
+        for enrol, expected_sem, expected_label, expected_code, subj_cnt, slot_cnt in batch_cases:
+            st = students_by_enrol[enrol]
+            st.refresh_from_db()
+            self.assertEqual(st.semester, expected_sem)
+            self.assertEqual(st.academic_status["label"], expected_label)
+
+            self.client.force_login(st.user)
+
+            att_res = self.client.get(reverse("attendance:attendance_home"), HTTP_HOST="localhost")
+            self.assertEqual(att_res.status_code, 200)
+            self.assertContains(att_res, expected_label)
+
+            course_res = self.client.get(reverse("academics:course"), HTTP_HOST="localhost")
+            self.assertEqual(course_res.status_code, 200)
+            self.assertContains(course_res, expected_label)
+            self.assertEqual(course_res.context["subjects"].count(), subj_cnt)
+
+            tt_res = self.client.get(reverse("academics:timetable"), HTTP_HOST="localhost")
+            self.assertEqual(tt_res.status_code, 200)
+            self.assertContains(tt_res, expected_label)
+            self.assertEqual(len(tt_res.context["timetable_slots"]), slot_cnt)
+
+            if expected_code:
+                self.assertContains(course_res, expected_code)
+                self.assertContains(tt_res, expected_code)
+            else:
+                self.assertNotContains(att_res, "Semester 1")
+                self.assertNotContains(course_res, "Semester 1")
+                self.assertNotContains(tt_res, "Semester 1")
+                self.assertContains(course_res, "starting soon")
+                self.assertContains(tt_res, "starting soon")

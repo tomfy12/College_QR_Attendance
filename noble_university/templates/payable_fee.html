@@ -31,7 +31,9 @@
             {% if admission_batch %}
                 <span class="nu-accent-pill">{{ admission_batch }} Batch</span>
             {% endif %}
-            <span class="badge rounded-pill badge-present px-3 py-2">Semester {{ fee_current_semester }}</span>
+            <span class="badge rounded-pill {% if academic_status.is_starting_soon %}badge-partial{% else %}badge-present{% endif %} px-3 py-2">
+                {{ academic_status.label }}
+            </span>
         </div>
         <a href="{% url 'fees:fee_receipt' %}" class="btn btn-nu-outline btn-sm">View Fee Receipts</a>
     </div>
@@ -162,7 +164,7 @@
                 <h5 class="mb-0 brand-title">Semester-wise Fee Details</h5>
                 <small style="color: #5F6965;">Semesters 1 to 6 schedule, paid amount, remaining amount, and status</small>
             </div>
-            <span class="nu-accent-pill">Current Semester: Semester {{ fee_current_semester }}</span>
+            <span class="nu-accent-pill">{{ academic_status.label }}</span>
         </div>
         <div class="p-4">
             <div class="table-responsive">

@@ -5,7 +5,7 @@
     <div class="min-w-0">
         <div class="fw-semibold text-truncate">{{ student.full_name }}</div>
         <small class="d-block text-truncate" style="color: rgba(255, 255, 255, 0.72); font-size: 0.78rem;">
-            {{ student.enrolment_number }}
+            {{ student.enrolment_number }}{% if student.course %} · {{ student.academic_status.label }}{% endif %}
         </small>
     </div>
 </div>

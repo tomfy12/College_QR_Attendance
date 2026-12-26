@@ -6,17 +6,13 @@ from django.template.loader import render_to_string
 
 from accounts.views import student_login_required
 
-from .models import (
-    BCA_TOTAL_SEMESTERS,
-    Fee,
-    FeeReceipt,
-    get_admission_batch,
-)
+from .models import Fee, FeeReceipt
 
 
 @student_login_required
 def fee_receipt_view(request):
     student = request.user.student_profile
+    academic_status = student.academic_status
     fee_account = Fee.objects.filter(student=student).select_related("course").first()
     receipts = (
         FeeReceipt.objects.filter(student=student, is_reversed=False)
@@ -24,10 +20,6 @@ def fee_receipt_view(request):
         .order_by("-payment_date", "-created_at")
     )
     has_demo_receipts = receipts.filter(is_demo=True).exists()
-    admission_batch = get_admission_batch(student.enrolment_number)
-    fee_current_semester = (
-        (student.semester or BCA_TOTAL_SEMESTERS) if fee_account is not None else None
-    )
 
     return render(
         request,
@@ -38,8 +30,8 @@ def fee_receipt_view(request):
             "fee_account": fee_account,
             "receipts": receipts,
             "has_demo_receipts": has_demo_receipts,
-            "admission_batch": admission_batch,
-            "fee_current_semester": fee_current_semester,
+            "admission_batch": academic_status["batch_year"],
+            "academic_status": academic_status,
         },
     )
 
@@ -47,6 +39,7 @@ def fee_receipt_view(request):
 @student_login_required
 def fee_receipt_detail_view(request, receipt_id):
     student = request.user.student_profile
+    academic_status = student.academic_status
     receipt = get_object_or_404(
         FeeReceipt.objects.select_related(
             "student", "fee__course", "semester_fee", "created_by"
@@ -54,7 +47,6 @@ def fee_receipt_detail_view(request, receipt_id):
         pk=receipt_id,
         student=student,
     )
-    admission_batch = get_admission_batch(student.enrolment_number)
 
     return render(
         request,
@@ -63,8 +55,8 @@ def fee_receipt_detail_view(request, receipt_id):
             "student": student,
             "active_page": "fee_receipt",
             "receipt": receipt,
-            "admission_batch": admission_batch,
-            "fee_current_semester": student.semester or BCA_TOTAL_SEMESTERS,
+            "admission_batch": academic_status["batch_year"],
+            "academic_status": academic_status,
         },
     )
 
@@ -72,6 +64,7 @@ def fee_receipt_detail_view(request, receipt_id):
 @student_login_required
 def fee_receipt_download_view(request, receipt_id):
     student = request.user.student_profile
+    academic_status = student.academic_status
     receipt = get_object_or_404(
         FeeReceipt.objects.select_related(
             "student", "fee__course", "semester_fee", "created_by"
@@ -79,14 +72,13 @@ def fee_receipt_download_view(request, receipt_id):
         pk=receipt_id,
         student=student,
     )
-    admission_batch = get_admission_batch(student.enrolment_number)
     html_content = render_to_string(
         "fee_receipt_download.html",
         {
             "student": student,
             "receipt": receipt,
-            "admission_batch": admission_batch,
-            "fee_current_semester": student.semester or BCA_TOTAL_SEMESTERS,
+            "admission_batch": academic_status["batch_year"],
+            "academic_status": academic_status,
         },
     )
     safe_number = "".join(
@@ -102,6 +94,7 @@ def fee_receipt_download_view(request, receipt_id):
 @student_login_required
 def payable_fee_view(request):
     student = request.user.student_profile
+    academic_status = student.academic_status
     fee_account = Fee.objects.filter(student=student).select_related("course").first()
     semester_fees = (
         list(fee_account.semester_fees.all()) if fee_account is not None else []
@@ -120,11 +113,6 @@ def payable_fee_view(request):
         has_demo_receipts = fee_account.valid_receipts().filter(is_demo=True).exists()
         course_fee_total = fee_account.course_fee_total
 
-    admission_batch = get_admission_batch(student.enrolment_number)
-    fee_current_semester = (
-        (student.semester or BCA_TOTAL_SEMESTERS) if fee_account is not None else None
-    )
-
     return render(
         request,
         "payable_fee.html",
@@ -138,7 +126,7 @@ def payable_fee_view(request):
                 admission_receipt.payment_date if admission_receipt else None
             ),
             "has_demo_receipts": has_demo_receipts,
-            "admission_batch": admission_batch,
-            "fee_current_semester": fee_current_semester,
+            "admission_batch": academic_status["batch_year"],
+            "academic_status": academic_status,
         },
     )
