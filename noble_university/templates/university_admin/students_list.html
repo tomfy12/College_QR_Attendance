@@ -1,0 +1,119 @@
+{% extends "university_admin/base_admin.html" %}
+
+{% block title %}Student Management – Noble University Admin{% endblock %}
+{% block page_heading %}Student Management{% endblock %}
+{% block page_subheading %}Search, filter, inspect, add, edit, and manage student accounts{% endblock %}
+
+{% block content %}
+<div class="nu-card mb-4">
+    <div class="nu-card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <div>
+            <h5 class="mb-0 brand-title">All Students ({{ students|length }})</h5>
+            <small style="color: #5F6965;">Search by name, enrolment, or email; filter by batch, semester, and status</small>
+        </div>
+        <a href="{% url 'university_admin:student_add' %}" class="btn btn-nu btn-sm admin-btn-tap">+ Add Student</a>
+    </div>
+
+    <div class="p-3 p-md-4 border-bottom" style="border-color: #E5E8E3 !important; background-color: #F6F7F3;">
+        <form method="get" class="row g-2 admin-filter-bar align-items-end">
+            <div class="col-12 col-md-4">
+                <label for="q" class="form-label small mb-1">Search</label>
+                <input type="text" id="q" name="q" value="{{ query }}" class="form-control" placeholder="Name, enrolment, email...">
+            </div>
+            <div class="col-6 col-md-2">
+                <label for="batch" class="form-label small mb-1">Batch</label>
+                <select id="batch" name="batch" class="form-select">
+                    <option value="">All Batches</option>
+                    {% for prefix, rule in batch_rules %}
+                        <option value="{{ prefix }}" {% if batch_filter == prefix %}selected{% endif %}>{{ rule.batch_year }} ({{ prefix }})</option>
+                    {% endfor %}
+                    <option value="unassigned" {% if batch_filter == "unassigned" %}selected{% endif %}>Unassigned</option>
+                </select>
+            </div>
+            <div class="col-6 col-md-2">
+                <label for="semester" class="form-label small mb-1">Semester</label>
+                <select id="semester" name="semester" class="form-select">
+                    <option value="">All</option>
+                    {% for sem in semester_choices %}
+                        <option value="{{ sem }}" {% if sem_filter == sem|stringformat:"s" %}selected{% endif %}>Semester {{ sem }}</option>
+                    {% endfor %}
+                    <option value="starting_soon" {% if sem_filter == "starting_soon" %}selected{% endif %}>Starting Soon</option>
+                </select>
+            </div>
+            <div class="col-6 col-md-2">
+                <label for="status" class="form-label small mb-1">Status</label>
+                <select id="status" name="status" class="form-select">
+                    <option value="">All</option>
+                    <option value="active" {% if status_filter == "active" %}selected{% endif %}>Active</option>
+                    <option value="inactive" {% if status_filter == "inactive" %}selected{% endif %}>Inactive</option>
+                </select>
+            </div>
+            <div class="col-6 col-md-2 d-flex gap-2">
+                <button type="submit" class="btn btn-nu flex-grow-1 admin-btn-tap">Filter</button>
+                <a href="{% url 'university_admin:student_list' %}" class="btn btn-nu-outline admin-btn-tap">Reset</a>
+            </div>
+        </form>
+    </div>
+
+    <div class="p-0">
+        {% if students %}
+            <div class="table-responsive">
+                <table class="table nu-table table-hover align-middle mb-0">
+                    <thead>
+                        <tr>
+                            <th>Enrolment</th>
+                            <th>Full Name</th>
+                            <th>Email</th>
+                            <th>Course / Batch</th>
+                            <th>Academic Status</th>
+                            <th>Account</th>
+                            <th class="text-end">Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for st in students %}
+                            <tr>
+                                <td class="fw-semibold">{{ st.enrolment_number }}</td>
+                                <td>{{ st.full_name }}</td>
+                                <td class="small">{{ st.user.email|default:"—" }}</td>
+                                <td>
+                                    {% if st.course %}{{ st.course.code }}{% else %}Unassigned{% endif %}
+                                    {% if st.academic_status.batch_year %}
+                                        <small class="d-block" style="color: #5F6965;">{{ st.academic_status.batch_year }} Batch</small>
+                                    {% endif %}
+                                </td>
+                                <td>
+                                    <span class="badge rounded-pill {% if st.academic_status.is_starting_soon %}badge-partial{% elif st.course %}badge-present{% else %}badge-absent{% endif %}">
+                                        {{ st.academic_status.label }}
+                                    </span>
+                                </td>
+                                <td>
+                                    {% if st.user.is_active %}
+                                        <span class="badge rounded-pill badge-present">Active</span>
+                                    {% else %}
+                                        <span class="badge rounded-pill badge-absent">Inactive</span>
+                                    {% endif %}
+                                </td>
+                                <td class="text-end">
+                                    <div class="d-inline-flex flex-wrap gap-1 justify-content-end">
+                                        <a href="{% url 'university_admin:student_detail' st.pk %}" class="btn btn-nu-outline btn-sm">View</a>
+                                        <a href="{% url 'university_admin:student_edit' st.pk %}" class="btn btn-nu-outline btn-sm">Edit</a>
+                                        <form method="post" action="{% url 'university_admin:student_toggle' st.pk %}" class="d-inline">
+                                            {% csrf_token %}
+                                            <button type="submit" class="btn btn-sm {% if st.user.is_active %}btn-outline-danger{% else %}btn-outline-success{% endif %}" data-confirm-form data-confirm-message="{% if st.user.is_active %}Deactivate student account {{ st.enrolment_number }}?{% else %}Activate student account {{ st.enrolment_number }}?{% endif %}">
+                                                {% if st.user.is_active %}Deactivate{% else %}Activate{% endif %}
+                                            </button>
+                                        </form>
+                                    </div>
+                                </td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        {% else %}
+            <div class="p-4 text-center small" style="color: #5F6965;">No students match your search or filter criteria.</div>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}

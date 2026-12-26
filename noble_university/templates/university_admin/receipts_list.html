@@ -1,0 +1,100 @@
+{% extends "university_admin/base_admin.html" %}
+{% load fee_tags %}
+
+{% block title %}Fee Receipts – Noble University Admin{% endblock %}
+{% block page_heading %}Fee Receipts{% endblock %}
+{% block page_subheading %}Browse, inspect, and download genuine or simulated receipts{% endblock %}
+
+{% block content %}
+<div class="nu-card">
+    <div class="nu-card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <div>
+            <h5 class="mb-0 brand-title">All Fee Receipts ({{ receipts|length }})</h5>
+            <small style="color: #5F6965;">Genuine and simulated receipts remain clearly separated via <code>is_demo</code></small>
+        </div>
+        <a href="{% url 'university_admin:fee_list' %}" class="btn btn-nu-outline btn-sm">Fee Accounts</a>
+    </div>
+
+    <div class="p-3 p-md-4 border-bottom" style="border-color: #E5E8E3 !important; background-color: #F6F7F3;">
+        <form method="get" class="row g-2 admin-filter-bar align-items-end">
+            <div class="col-12 col-md-4">
+                <label for="q" class="form-label small mb-1">Search</label>
+                <input type="text" id="q" name="q" value="{{ query }}" class="form-control" placeholder="Receipt #, student, enrolment, ref...">
+            </div>
+            <div class="col-6 col-md-3">
+                <label for="component" class="form-label small mb-1">Component</label>
+                <select id="component" name="component" class="form-select">
+                    <option value="">All</option>
+                    {% for val, label in component_choices %}
+                        <option value="{{ val }}" {% if component_filter == val %}selected{% endif %}>{{ label }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col-6 col-md-2">
+                <label for="type" class="form-label small mb-1">Record Type</label>
+                <select id="type" name="type" class="form-select">
+                    <option value="">All</option>
+                    <option value="genuine" {% if type_filter == "genuine" %}selected{% endif %}>Genuine</option>
+                    <option value="demo" {% if type_filter == "demo" %}selected{% endif %}>Simulated (Demo)</option>
+                    <option value="reversed" {% if type_filter == "reversed" %}selected{% endif %}>Reversed</option>
+                </select>
+            </div>
+            <div class="col-12 col-md-3 d-flex gap-2">
+                <button type="submit" class="btn btn-nu flex-grow-1 admin-btn-tap">Filter</button>
+                <a href="{% url 'university_admin:receipt_list' %}" class="btn btn-nu-outline admin-btn-tap">Reset</a>
+            </div>
+        </form>
+    </div>
+
+    <div class="p-0">
+        {% if receipts %}
+            <div class="table-responsive">
+                <table class="table nu-table table-hover align-middle mb-0">
+                    <thead>
+                        <tr>
+                            <th>Receipt Number</th>
+                            <th>Student</th>
+                            <th>Component</th>
+                            <th>Date</th>
+                            <th>Amount</th>
+                            <th>Type</th>
+                            <th class="text-end">Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for r in receipts %}
+                            <tr>
+                                <td class="fw-semibold">{{ r.receipt_number }}</td>
+                                <td>
+                                    <div>{{ r.student.enrolment_number }}</div>
+                                    <small style="color: #5F6965;">{{ r.student.full_name }}</small>
+                                </td>
+                                <td class="small">{{ r.get_component_display }}{% if r.semester_number %} (Sem {{ r.semester_number }}){% endif %}</td>
+                                <td class="small">{{ r.payment_date|date:"d M Y" }}</td>
+                                <td class="fw-semibold">{{ r.amount_received|inr }}</td>
+                                <td>
+                                    {% if r.is_reversed %}
+                                        <span class="badge rounded-pill badge-absent">Reversed</span>
+                                    {% elif r.is_demo %}
+                                        <span class="badge rounded-pill badge-partial">Simulated</span>
+                                    {% else %}
+                                        <span class="badge rounded-pill badge-present">Genuine</span>
+                                    {% endif %}
+                                </td>
+                                <td class="text-end">
+                                    <div class="d-inline-flex gap-1">
+                                        <a href="{% url 'university_admin:receipt_detail' r.pk %}" class="btn btn-nu-outline btn-sm">View</a>
+                                        <a href="{% url 'university_admin:receipt_download' r.pk %}" class="btn btn-nu-outline btn-sm">Download</a>
+                                    </div>
+                                </td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        {% else %}
+            <div class="p-4 text-center small" style="color: #5F6965;">No fee receipts match your filters.</div>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}

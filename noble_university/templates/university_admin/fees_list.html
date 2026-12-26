@@ -1,0 +1,118 @@
+{% extends "university_admin/base_admin.html" %}
+{% load fee_tags %}
+
+{% block title %}Fee Management – Noble University Admin{% endblock %}
+{% block page_heading %}Fee Management{% endblock %}
+{% block page_subheading %}Overview of student fee accounts, balances, and discount eligibility{% endblock %}
+
+{% block content %}
+<div class="row g-3 mb-4">
+    <div class="col-12 col-sm-4">
+        <div class="admin-kpi-card p-3 h-100">
+            <div class="small fw-semibold" style="color: #5F6965;">Total Payable (Filtered)</div>
+            <div class="fs-4 fw-bold mt-1" style="color: #174A3B;">{{ total_payable_sum|inr }}</div>
+        </div>
+    </div>
+    <div class="col-6 col-sm-4">
+        <div class="admin-kpi-card p-3 h-100">
+            <div class="small fw-semibold" style="color: #5F6965;">Total Collected</div>
+            <div class="fs-4 fw-bold mt-1" style="color: #198754;">{{ total_paid_sum|inr }}</div>
+        </div>
+    </div>
+    <div class="col-6 col-sm-4">
+        <div class="admin-kpi-card p-3 h-100">
+            <div class="small fw-semibold" style="color: #5F6965;">Remaining Pending</div>
+            <div class="fs-4 fw-bold mt-1" style="color: #B42318;">{{ total_pending_sum|inr }}</div>
+        </div>
+    </div>
+</div>
+
+<div class="nu-card">
+    <div class="nu-card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <div>
+            <h5 class="mb-0 brand-title">Student Fee Accounts ({{ fees|length }})</h5>
+            <small style="color: #5F6965;">Calculated dynamically from Fee, SemesterFee, and FeeReceipt models</small>
+        </div>
+        <a href="{% url 'university_admin:receipt_list' %}" class="btn btn-nu-outline btn-sm">All Fee Receipts</a>
+    </div>
+
+    <div class="p-3 p-md-4 border-bottom" style="border-color: #E5E8E3 !important; background-color: #F6F7F3;">
+        <form method="get" class="row g-2 admin-filter-bar align-items-end">
+            <div class="col-12 col-md-4">
+                <label for="q" class="form-label small mb-1">Student</label>
+                <input type="text" id="q" name="q" value="{{ query }}" class="form-control" placeholder="Name or enrolment...">
+            </div>
+            <div class="col-6 col-md-3">
+                <label for="batch" class="form-label small mb-1">Batch</label>
+                <select id="batch" name="batch" class="form-select">
+                    <option value="">All Batches</option>
+                    {% for prefix, rule in batch_rules %}
+                        <option value="{{ prefix }}" {% if batch_filter == prefix %}selected{% endif %}>{{ rule.batch_year }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col-6 col-md-2">
+                <label for="discount" class="form-label small mb-1">Discount</label>
+                <select id="discount" name="discount" class="form-select">
+                    <option value="">All</option>
+                    <option value="eligible" {% if discount_filter == "eligible" %}selected{% endif %}>Eligible</option>
+                    <option value="claimed" {% if discount_filter == "claimed" %}selected{% endif %}>Claimed</option>
+                    <option value="none" {% if discount_filter == "none" %}selected{% endif %}>Standard</option>
+                </select>
+            </div>
+            <div class="col-12 col-md-3 d-flex gap-2">
+                <button type="submit" class="btn btn-nu flex-grow-1 admin-btn-tap">Filter</button>
+                <a href="{% url 'university_admin:fee_list' %}" class="btn btn-nu-outline admin-btn-tap">Reset</a>
+            </div>
+        </form>
+    </div>
+
+    <div class="p-0">
+        {% if fees %}
+            <div class="table-responsive">
+                <table class="table nu-table table-hover align-middle mb-0">
+                    <thead>
+                        <tr>
+                            <th>Student</th>
+                            <th>Batch / Status</th>
+                            <th>Total Payable</th>
+                            <th>Paid</th>
+                            <th>Remaining</th>
+                            <th>Discount</th>
+                            <th class="text-end">Action</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for fee in fees %}
+                            <tr>
+                                <td>
+                                    <div class="fw-semibold">{{ fee.student.enrolment_number }}</div>
+                                    <small style="color: #5F6965;">{{ fee.student.full_name }}</small>
+                                </td>
+                                <td><span class="nu-accent-pill">{{ fee.student.academic_status.label }}</span></td>
+                                <td>{{ fee.total_payable|inr }}</td>
+                                <td class="fw-semibold" style="color: #198754;">{{ fee.amount_received|inr }}</td>
+                                <td class="fw-semibold" style="color: #B42318;">{{ fee.remaining_balance|inr }}</td>
+                                <td>
+                                    {% if fee.discount_claimed %}
+                                        <span class="badge rounded-pill badge-present">Claimed</span>
+                                    {% elif fee.discount_eligible %}
+                                        <span class="badge rounded-pill badge-partial">Eligible</span>
+                                    {% else %}
+                                        <span class="small" style="color: #5F6965;">Standard</span>
+                                    {% endif %}
+                                </td>
+                                <td class="text-end">
+                                    <a href="{% url 'university_admin:fee_detail' fee.pk %}" class="btn btn-nu-outline btn-sm">Details</a>
+                                </td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        {% else %}
+            <div class="p-4 text-center small" style="color: #5F6965;">No student fee accounts match your filters.</div>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}

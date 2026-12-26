@@ -1,0 +1,99 @@
+{% extends "university_admin/base_admin.html" %}
+
+{% block title %}Timetable Management – Noble University Admin{% endblock %}
+{% block page_heading %}Timetable Management{% endblock %}
+{% block page_subheading %}Manage Monday–Saturday class schedules across courses and semesters{% endblock %}
+
+{% block content %}
+<div class="nu-card">
+    <div class="nu-card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <div>
+            <h5 class="mb-0 brand-title">Weekly Timetable Slots ({{ slots|length }})</h5>
+            <small style="color: #5F6965;">Ordered by semester, day (Mon–Sat), and start time</small>
+        </div>
+        <a href="{% url 'university_admin:timetable_add' %}" class="btn btn-nu btn-sm admin-btn-tap">+ Add Slot</a>
+    </div>
+
+    <div class="p-3 p-md-4 border-bottom" style="border-color: #E5E8E3 !important; background-color: #F6F7F3;">
+        <form method="get" class="row g-2 admin-filter-bar align-items-end">
+            <div class="col-6 col-md-3">
+                <label for="course" class="form-label small mb-1">Course</label>
+                <select id="course" name="course" class="form-select">
+                    <option value="">All Courses</option>
+                    {% for c in courses %}
+                        <option value="{{ c.pk }}" {% if course_filter == c.pk|stringformat:"s" %}selected{% endif %}>{{ c.code }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col-6 col-md-3">
+                <label for="semester" class="form-label small mb-1">Semester</label>
+                <select id="semester" name="semester" class="form-select">
+                    <option value="">All</option>
+                    {% for sem in semester_choices %}
+                        <option value="{{ sem }}" {% if sem_filter == sem|stringformat:"s" %}selected{% endif %}>Semester {{ sem }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col-6 col-md-3">
+                <label for="day" class="form-label small mb-1">Day</label>
+                <select id="day" name="day" class="form-select">
+                    <option value="">All Days</option>
+                    {% for code, name in day_choices %}
+                        <option value="{{ code }}" {% if day_filter == code %}selected{% endif %}>{{ name }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col-6 col-md-3 d-flex gap-2">
+                <button type="submit" class="btn btn-nu flex-grow-1 admin-btn-tap">Filter</button>
+                <a href="{% url 'university_admin:timetable_list' %}" class="btn btn-nu-outline admin-btn-tap">Reset</a>
+            </div>
+        </form>
+    </div>
+
+    <div class="p-0">
+        {% if slots %}
+            <div class="table-responsive">
+                <table class="table nu-table table-hover align-middle mb-0">
+                    <thead>
+                        <tr>
+                            <th>Semester</th>
+                            <th>Day</th>
+                            <th>Subject</th>
+                            <th>Time</th>
+                            <th>Classroom</th>
+                            <th class="text-end">Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for slot in slots %}
+                            <tr>
+                                <td><span class="nu-accent-pill">Sem {{ slot.subject.semester }}</span></td>
+                                <td class="fw-semibold">{{ slot.get_day_of_week_display }}</td>
+                                <td>
+                                    <div class="fw-medium">{{ slot.subject.name }}</div>
+                                    <small style="color: #5F6965;">{{ slot.subject.code }}</small>
+                                </td>
+                                <td class="small">{{ slot.start_time|time:"h:i A" }} – {{ slot.end_time|time:"h:i A" }}</td>
+                                <td>{{ slot.classroom }}</td>
+                                <td class="text-end">
+                                    <div class="d-inline-flex gap-1">
+                                        <a href="{% url 'university_admin:timetable_edit' slot.pk %}" class="btn btn-nu-outline btn-sm">Edit</a>
+                                        <form method="post" action="{% url 'university_admin:timetable_delete' slot.pk %}" class="d-inline">
+                                            {% csrf_token %}
+                                            <button type="submit" class="btn btn-outline-danger btn-sm" data-confirm-form data-confirm-message="Delete timetable slot for {{ slot.subject.code }} on {{ slot.get_day_of_week_display }}?">
+                                                Delete
+                                            </button>
+                                        </form>
+                                    </div>
+                                </td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        {% else %}
+            <div class="p-4 text-center small" style="color: #5F6965;">No timetable slots match your filters.</div>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}

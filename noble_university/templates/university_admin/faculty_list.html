@@ -1,0 +1,85 @@
+{% extends "university_admin/base_admin.html" %}
+
+{% block title %}Faculty Management – Noble University Admin{% endblock %}
+{% block page_heading %}Faculty Management{% endblock %}
+{% block page_subheading %}Manage staff/faculty accounts for attendance management{% endblock %}
+
+{% block content %}
+<div class="nu-card">
+    <div class="nu-card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <div>
+            <h5 class="mb-0 brand-title">Faculty Accounts ({{ faculty_list|length }})</h5>
+            <small style="color: #5F6965;">Non-superuser staff accounts</small>
+        </div>
+        <a href="{% url 'university_admin:faculty_add' %}" class="btn btn-nu btn-sm admin-btn-tap">+ Add Faculty</a>
+    </div>
+
+    <div class="p-3 p-md-4 border-bottom" style="border-color: #E5E8E3 !important; background-color: #F6F7F3;">
+        <form method="get" class="row g-2 admin-filter-bar align-items-end">
+            <div class="col-12 col-md-6">
+                <label for="q" class="form-label small mb-1">Search</label>
+                <input type="text" id="q" name="q" value="{{ query }}" class="form-control" placeholder="Username, name, or email...">
+            </div>
+            <div class="col-6 col-md-3">
+                <label for="status" class="form-label small mb-1">Status</label>
+                <select id="status" name="status" class="form-select">
+                    <option value="">All</option>
+                    <option value="active" {% if status_filter == "active" %}selected{% endif %}>Active</option>
+                    <option value="inactive" {% if status_filter == "inactive" %}selected{% endif %}>Inactive</option>
+                </select>
+            </div>
+            <div class="col-6 col-md-3 d-flex gap-2">
+                <button type="submit" class="btn btn-nu flex-grow-1 admin-btn-tap">Filter</button>
+                <a href="{% url 'university_admin:faculty_list' %}" class="btn btn-nu-outline admin-btn-tap">Reset</a>
+            </div>
+        </form>
+    </div>
+
+    <div class="p-0">
+        {% if faculty_list %}
+            <div class="table-responsive">
+                <table class="table nu-table table-hover align-middle mb-0">
+                    <thead>
+                        <tr>
+                            <th>Username</th>
+                            <th>Name</th>
+                            <th>Email</th>
+                            <th>Status</th>
+                            <th class="text-end">Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for fac in faculty_list %}
+                            <tr>
+                                <td class="fw-semibold">{{ fac.username }}</td>
+                                <td>{{ fac.get_full_name|default:"—" }}</td>
+                                <td class="small">{{ fac.email|default:"—" }}</td>
+                                <td>
+                                    {% if fac.is_active %}
+                                        <span class="badge rounded-pill badge-present">Active</span>
+                                    {% else %}
+                                        <span class="badge rounded-pill badge-absent">Inactive</span>
+                                    {% endif %}
+                                </td>
+                                <td class="text-end">
+                                    <div class="d-inline-flex gap-1">
+                                        <a href="{% url 'university_admin:faculty_edit' fac.pk %}" class="btn btn-nu-outline btn-sm">Edit</a>
+                                        <form method="post" action="{% url 'university_admin:faculty_toggle' fac.pk %}" class="d-inline">
+                                            {% csrf_token %}
+                                            <button type="submit" class="btn btn-sm {% if fac.is_active %}btn-outline-danger{% else %}btn-outline-success{% endif %}" data-confirm-form data-confirm-message="{% if fac.is_active %}Deactivate faculty account {{ fac.username }}?{% else %}Activate faculty account {{ fac.username }}?{% endif %}">
+                                                {% if fac.is_active %}Deactivate{% else %}Activate{% endif %}
+                                            </button>
+                                        </form>
+                                    </div>
+                                </td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        {% else %}
+            <div class="p-4 text-center small" style="color: #5F6965;">No faculty accounts found.</div>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}

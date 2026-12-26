@@ -863,3 +863,117 @@ html.intro-seen #portal-selection {
         display: inline !important;
     }
 }
+
+/* Custom University Admin Portal Layout & Responsive Rules */
+.admin-shell {
+    min-height: 100vh;
+    display: flex;
+    overflow-x: hidden;
+    max-width: 100%;
+}
+
+.admin-sidebar-desktop {
+    width: 268px;
+    background-color: var(--nu-green);
+    color: var(--nu-white);
+    flex-shrink: 0;
+    transition: width 0.2s ease, padding 0.2s ease;
+}
+
+.admin-sidebar-collapsed .admin-sidebar-desktop {
+    width: 0;
+    padding-left: 0 !important;
+    padding-right: 0 !important;
+    overflow: hidden;
+}
+
+.admin-main {
+    flex: 1;
+    min-width: 0;
+    max-width: 100%;
+    overflow-x: hidden;
+}
+
+.admin-nav-link {
+    display: flex;
+    align-items: center;
+    gap: 0.65rem;
+    padding: 0.56rem 0.85rem;
+    border-radius: 0.5rem;
+    color: rgba(255, 255, 255, 0.84);
+    text-decoration: none;
+    font-size: 0.89rem;
+    font-weight: 500;
+    transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.admin-nav-link:hover {
+    background-color: rgba(255, 255, 255, 0.1);
+    color: var(--nu-white);
+}
+
+.admin-nav-link.active {
+    background-color: var(--nu-white);
+    color: var(--nu-green);
+    font-weight: 700;
+    box-shadow: inset 3px 0 0 var(--nu-gold);
+}
+
+.admin-section-label {
+    font-size: 0.68rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: rgba(255, 255, 255, 0.56);
+    padding: 0.65rem 0.85rem 0.2rem;
+}
+
+.admin-kpi-card {
+    background-color: var(--nu-white);
+    border: 1px solid var(--nu-border);
+    border-radius: 0.75rem;
+    box-shadow: 0 2px 10px rgba(23, 74, 59, 0.04);
+}
+
+.admin-filter-bar .form-control,
+.admin-filter-bar .form-select {
+    font-size: 0.9rem;
+}
+
+@media (max-width: 1365.98px) and (min-width: 992px) {
+    .admin-sidebar-desktop {
+        width: 238px;
+    }
+}
+
+@media (max-width: 991.98px) {
+    .admin-nav-link {
+        min-height: 44px;
+    }
+
+    .admin-btn-tap {
+        min-height: 44px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+    }
+}
+
+@media (max-width: 767.98px) {
+    .admin-main .nu-card-header .btn,
+    .admin-main .admin-filter-bar .btn,
+    .admin-main .admin-btn-tap {
+        min-height: 44px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+    }
+
+    .admin-action-stack {
+        width: 100%;
+    }
+
+    .admin-action-stack .btn {
+        min-height: 44px;
+    }
+}

@@ -49,6 +49,7 @@ INSTALLED_APPS = [
     'attendance',
     'academics',
     'fees',
+    'university_admin',
 ]
 
 MIDDLEWARE = [

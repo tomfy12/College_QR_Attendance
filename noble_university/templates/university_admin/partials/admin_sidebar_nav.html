@@ -1,0 +1,56 @@
+<nav class="d-flex flex-column gap-1 flex-grow-1">
+    <a href="{% url 'university_admin:dashboard' %}" class="admin-nav-link {% if active_section == 'dashboard' %}active{% endif %}">
+        <span>1. Dashboard</span>
+    </a>
+
+    <div class="admin-section-label">People</div>
+    <a href="{% url 'university_admin:student_list' %}" class="admin-nav-link {% if active_section == 'students' %}active{% endif %}">
+        <span>2. Student Management</span>
+    </a>
+    <a href="{% url 'university_admin:faculty_list' %}" class="admin-nav-link {% if active_section == 'faculty' %}active{% endif %}">
+        <span>3. Faculty Management</span>
+    </a>
+
+    <div class="admin-section-label">Academics</div>
+    <a href="{% url 'university_admin:course_list' %}" class="admin-nav-link {% if active_section == 'courses' %}active{% endif %}">
+        <span>4. Course Management</span>
+    </a>
+    <a href="{% url 'university_admin:batch_list' %}" class="admin-nav-link {% if active_section == 'batches' %}active{% endif %}">
+        <span>5. Batch &amp; Semester</span>
+    </a>
+    <a href="{% url 'university_admin:subject_list' %}" class="admin-nav-link {% if active_section == 'subjects' %}active{% endif %}">
+        <span>6. Subject Management</span>
+    </a>
+    <a href="{% url 'university_admin:timetable_list' %}" class="admin-nav-link {% if active_section == 'timetable' %}active{% endif %}">
+        <span>7. Timetable Management</span>
+    </a>
+
+    <div class="admin-section-label">Attendance &amp; Fees</div>
+    <a href="{% url 'university_admin:attendance_list' %}" class="admin-nav-link {% if active_section == 'attendance' %}active{% endif %}">
+        <span>8. Attendance Management</span>
+    </a>
+    <a href="{% url 'university_admin:qr_session_list' %}" class="admin-nav-link {% if active_section == 'qr_sessions' %}active{% endif %}">
+        <span>9. QR Session Management</span>
+    </a>
+    <a href="{% url 'university_admin:fee_list' %}" class="admin-nav-link {% if active_section == 'fees' %}active{% endif %}">
+        <span>10. Fee Management</span>
+    </a>
+    <a href="{% url 'university_admin:receipt_list' %}" class="admin-nav-link {% if active_section == 'receipts' %}active{% endif %}">
+        <span>11. Fee Receipts</span>
+    </a>
+
+    <div class="admin-section-label">System</div>
+    <a href="{% url 'university_admin:account_list' %}" class="admin-nav-link {% if active_section == 'accounts' %}active{% endif %}">
+        <span>12. Account Management</span>
+    </a>
+    <a href="{% url 'admin:index' %}" class="admin-nav-link mt-1" style="border: 1px dashed rgba(255, 255, 255, 0.25);">
+        <span>Django Technical Admin</span>
+    </a>
+
+    <form method="post" action="{% url 'admin:logout' %}" class="mt-auto pt-3">
+        {% csrf_token %}
+        <button type="submit" class="sidebar-logout-btn admin-btn-tap">
+            <span>Logout</span>
+        </button>
+    </form>
+</nav>

@@ -146,11 +146,11 @@
                 <div>
                     {% if already_marked_active %}
                         <div class="alert alert-success small mb-3">
-                            Attendance has already been recorded for <strong>{{ active_session.subject.code }} – {{ active_session.subject.name }}</strong>. No additional scan is required.
+                            Attendance has already been recorded for <strong>{{ active_session.display_label }}</strong> ({{ active_session.attendance_date|date:"d M Y" }}). No additional scan is required.
                         </div>
                     {% elif active_session %}
                         <div class="alert small mb-3" style="background-color: #F7F3EA; border: 1px solid rgba(182, 154, 98, 0.5); color: #252B29;">
-                            Active session: <strong>{{ active_session.subject.code }} – {{ active_session.subject.name }}</strong>. Scan the QR code or enter the Session Code below.
+                            Active session: <strong>{{ active_session.display_label }}</strong> ({{ active_session.attendance_date|date:"d M Y" }}). Scan the QR code or enter the Session Code below.
                         </div>
                     {% else %}
                         <p class="small mb-3" style="color: #5F6965;">

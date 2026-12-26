@@ -8,13 +8,14 @@ from django.contrib import messages
 from django.contrib.auth import authenticate, login, logout
 from django.core.cache import cache
 from django.db import IntegrityError, transaction
+from django.db.models import Q
 from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_POST
 
-from academics.models import Subject
+from academics.models import Course, Subject
 from accounts.models import Student
 from accounts.views import student_login_required
 from config.middleware import ensure_portal_csrf_cookie
@@ -72,7 +73,19 @@ def _record_failed_attempt(user_id):
     return attempts
 
 
-def _mark_student_attendance(student, session):
+def _session_remarks(session):
+    if session.subject is not None:
+        return f"{session.subject.code} - {session.subject.name}"
+    course = session.target_course
+    sem = session.target_semester
+    if course is not None and sem is not None:
+        return f"{course.code} - Semester {sem} Daily Attendance"
+    if sem is not None:
+        return f"Semester {sem} Daily Attendance"
+    return "Daily Attendance"
+
+
+def _validate_student_session_eligibility(student, session):
     if not session.is_valid():
         return (
             "error",
@@ -80,33 +93,104 @@ def _mark_student_attendance(student, session):
             400,
         )
 
-    if Attendance.objects.filter(student=student, session=session).exists():
+    academic_status = student.academic_status
+    if student.course is None or academic_status["status"] == "UNASSIGNED":
         return (
-            "info",
-            f"Attendance is already recorded for {session.subject.name}.",
-            200,
+            "error",
+            "Attendance cannot be marked because your student account has no assigned course.",
+            403,
         )
+
+    if academic_status["is_starting_soon"]:
+        return (
+            "error",
+            "Attendance cannot be marked because your batch session has not started yet.",
+            403,
+        )
+
+    student_semester = academic_status["semester"]
+    if student_semester is None:
+        return (
+            "error",
+            "Attendance cannot be marked because your account has no active semester assignment.",
+            403,
+        )
+
+    session_course = session.target_course
+    session_semester = session.target_semester
+    if (
+        session_course is None
+        or session_semester is None
+        or student.course_id != session_course.id
+        or student_semester != session_semester
+    ):
+        return (
+            "error",
+            "This attendance session does not belong to your assigned course and semester.",
+            403,
+        )
+
+    return None
+
+
+def _mark_student_attendance(student, session):
+    validation_error = _validate_student_session_eligibility(student, session)
+    if validation_error is not None:
+        return validation_error
+
+    target_date = session.attendance_date or timezone.localdate(session.created_at)
+    session_label = session.display_label
 
     try:
         with transaction.atomic():
+            # Lock the student row so concurrent scan/code requests serialize even when
+            # historical is_legacy_lecture=True rows exist outside the partial unique index.
+            locked_student = Student.objects.select_for_update().get(pk=student.pk)
+
+            if Attendance.objects.filter(student=locked_student, session=session).exists():
+                return (
+                    "info",
+                    f"Attendance is already recorded for {session_label}.",
+                    200,
+                )
+
+            existing_on_date = (
+                Attendance.objects.filter(student=locked_student, date=target_date)
+                .order_by("-marked_at")
+                .first()
+            )
+            if existing_on_date is not None:
+                if existing_on_date.status == Attendance.STATUS_PRESENT:
+                    return (
+                        "info",
+                        f"Attendance is already marked Present for {target_date:%d %b %Y}.",
+                        200,
+                    )
+                return (
+                    "info",
+                    f"Attendance is already recorded for {target_date:%d %b %Y}.",
+                    200,
+                )
+
             Attendance.objects.create(
-                student=student,
+                student=locked_student,
                 subject=session.subject,
                 session=session,
-                date=timezone.localdate(),
+                date=target_date,
                 status=Attendance.STATUS_PRESENT,
-                remarks=f"{session.subject.code} - {session.subject.name}",
+                is_legacy_lecture=False,
+                remarks=_session_remarks(session),
             )
     except IntegrityError:
         return (
             "info",
-            f"Attendance is already recorded for {session.subject.name}.",
+            f"Attendance is already recorded for {target_date:%d %b %Y}.",
             200,
         )
 
     return (
         "success",
-        f"Attendance marked successfully for {session.subject.name}.",
+        f"Attendance marked successfully for {session_label}.",
         201,
     )
 
@@ -180,16 +264,38 @@ def attendance_home(request):
 
     prev_month, prev_year, next_month, next_year = _adjacent_months(month, year)
 
-    active_session = (
-        QRSession.objects.filter(is_active=True, expires_at__gt=now)
-        .select_related("subject")
-        .first()
-    )
+    academic_status = student.academic_status
+    active_session = None
+    if (
+        student.course is not None
+        and not academic_status["is_starting_soon"]
+        and academic_status["semester"] is not None
+    ):
+        active_session = (
+            QRSession.objects.filter(
+                is_active=True,
+                expires_at__gt=now,
+            )
+            .filter(
+                Q(course=student.course, semester=academic_status["semester"])
+                | Q(
+                    subject__course=student.course,
+                    subject__semester=academic_status["semester"],
+                )
+            )
+            .select_related("course", "subject", "subject__course")
+            .first()
+        )
     already_marked_active = False
     if active_session is not None:
-        already_marked_active = Attendance.objects.filter(
-            student=student, session=active_session
-        ).exists()
+        active_date = active_session.attendance_date or timezone.localdate(
+            active_session.created_at
+        )
+        already_marked_active = (
+            Attendance.objects.filter(student=student)
+            .filter(Q(session=active_session) | Q(date=active_date))
+            .exists()
+        )
 
     context = {
         "student": student,
@@ -254,7 +360,7 @@ def scan_qr_attendance(request):
     if session_code:
         submitted_code_hash = hash_qr_token(session_code)
         candidate = (
-            QRSession.objects.select_related("subject")
+            QRSession.objects.select_related("course", "subject", "subject__course")
             .filter(session_code_hash=submitted_code_hash)
             .first()
         )
@@ -267,7 +373,7 @@ def scan_qr_attendance(request):
     else:
         submitted_token_hash = hash_qr_token(token)
         candidate = (
-            QRSession.objects.select_related("subject")
+            QRSession.objects.select_related("course", "subject", "subject__course")
             .filter(token_hash=submitted_token_hash)
             .first()
         )
@@ -316,30 +422,61 @@ def faculty_logout_view(request):
     return redirect("attendance:faculty_login")
 
 
+def _get_available_course_semesters():
+    courses = list(Course.objects.order_by("code"))
+    semesters_by_course = {c.id: set() for c in courses}
+
+    for course_id, sem in Subject.objects.values_list("course_id", "semester"):
+        if course_id in semesters_by_course and sem is not None:
+            semesters_by_course[course_id].add(sem)
+
+    for course_id, sem in Student.objects.filter(
+        course__isnull=False, semester__isnull=False
+    ).values_list("course_id", "semester"):
+        if course_id in semesters_by_course and sem is not None:
+            semesters_by_course[course_id].add(sem)
+
+    all_semesters = sorted(
+        {sem for sem_set in semesters_by_course.values() for sem in sem_set}
+    )
+    return courses, semesters_by_course, all_semesters
+
+
 def _close_session_and_mark_absentees(session_id, user):
     with transaction.atomic():
         filters = {"id": session_id}
         if not user.is_superuser:
             filters["created_by"] = user
         session_to_close = get_object_or_404(
-            QRSession.objects.select_for_update().select_related(
-                "subject", "subject__course"
+            QRSession.objects.select_for_update(of=("self",)).select_related(
+                "course", "subject", "subject__course"
             ),
             **filters,
         )
         if not session_to_close.is_active:
             return session_to_close, 0, False
 
+        target_course = session_to_close.target_course
+        target_semester = session_to_close.target_semester
+        if target_course is None or target_semester is None:
+            session_to_close.is_active = False
+            session_to_close.save(update_fields=["is_active"])
+            return session_to_close, 0, True
+
         eligible_students = Student.objects.filter(
-            course=session_to_close.subject.course,
-            semester=session_to_close.subject.semester,
+            course=target_course,
+            semester=target_semester,
         )
+        session_date = session_to_close.attendance_date or timezone.localdate(
+            session_to_close.created_at
+        )
+        # Skip students who already have any attendance record (daily or legacy) for this session or date.
         marked_student_ids = set(
-            Attendance.objects.filter(session=session_to_close).values_list(
-                "student_id", flat=True
-            )
+            Attendance.objects.filter(student__in=eligible_students)
+            .filter(Q(session=session_to_close) | Q(date=session_date))
+            .values_list("student_id", flat=True)
         )
-        session_date = timezone.localdate(session_to_close.created_at)
+        remarks = _session_remarks(session_to_close)
         absent_records = [
             Attendance(
                 student=student,
@@ -347,7 +484,8 @@ def _close_session_and_mark_absentees(session_id, user):
                 session=session_to_close,
                 date=session_date,
                 status=Attendance.STATUS_ABSENT,
-                remarks=f"{session_to_close.subject.code} - {session_to_close.subject.name}",
+                is_legacy_lecture=False,
+                remarks=remarks,
             )
             for student in eligible_students
             if student.id not in marked_student_ids
@@ -362,6 +500,8 @@ def _close_session_and_mark_absentees(session_id, user):
 
 @faculty_required
 def faculty_dashboard(request):
+    courses, semesters_by_course, all_semesters = _get_available_course_semesters()
+
     if request.method == "POST":
         action = request.POST.get("action", "create")
 
@@ -381,23 +521,45 @@ def faculty_dashboard(request):
                 messages.info(request, "This attendance session is already closed.")
             return redirect(f"{request.path}?session={session_to_close.id}")
 
-        subject_id = request.POST.get("subject_id")
         try:
             duration_minutes = int(request.POST.get("duration_minutes", 5))
         except (TypeError, ValueError):
             duration_minutes = 5
         duration_minutes = max(1, min(duration_minutes, 60))
 
-        subject = Subject.objects.filter(id=subject_id).first()
-        if subject is None:
-            messages.error(request, "Please select a valid subject.")
+        course_id = request.POST.get("course_id", "").strip()
+        semester_raw = request.POST.get("semester", "").strip()
+
+        course = None
+        semester = None
+        if semester_raw.isdigit():
+            semester = int(semester_raw)
+            if course_id.isdigit():
+                course = next((c for c in courses if c.id == int(course_id)), None)
+            elif len(courses) == 1:
+                course = courses[0]
+            else:
+                matching = [
+                    c for c in courses if semester in semesters_by_course.get(c.id, set())
+                ]
+                if len(matching) == 1:
+                    course = matching[0]
+
+        if (
+            course is None
+            or semester is None
+            or semester not in semesters_by_course.get(course.id, set())
+        ):
+            messages.error(request, "Please select a valid course and active semester.")
             return redirect("attendance:faculty_dashboard")
 
-        # Close older active sessions by this faculty for the same subject to keep one active session.
+        # Close older active sessions by this faculty for the same course & semester.
         QRSession.objects.filter(
             created_by=request.user,
-            subject=subject,
             is_active=True,
+        ).filter(
+            Q(course=course, semester=semester)
+            | Q(subject__course=course, subject__semester=semester)
         ).update(is_active=False)
 
         raw_token = generate_session_token()
@@ -407,8 +569,12 @@ def faculty_dashboard(request):
             session_code = generate_session_code()
             session_code_hash = hash_qr_token(session_code)
 
+        today = timezone.localdate()
         new_session = QRSession.objects.create(
-            subject=subject,
+            course=course,
+            semester=semester,
+            subject=None,
+            attendance_date=today,
             created_by=request.user,
             token_hash=hash_qr_token(raw_token),
             session_code_hash=session_code_hash,
@@ -420,23 +586,26 @@ def faculty_dashboard(request):
         request.session[f"qr_code_text_{new_session.id}"] = session_code
         messages.success(
             request,
-            f"Attendance session generated for {subject.code} ({duration_minutes} min).",
+            f"Daily attendance session generated for {course.code} Semester {semester} ({duration_minutes} min).",
         )
         return redirect(f"{request.path}?session={new_session.id}")
 
-    subjects = Subject.objects.select_related("course").all()
-    recent_sessions = QRSession.objects.select_related("subject", "created_by")[:10]
+    recent_sessions = QRSession.objects.select_related(
+        "course", "subject", "subject__course", "created_by"
+    )[:10]
 
     selected_session = None
     session_param = request.GET.get("session")
     if session_param:
-        selected_session = QRSession.objects.select_related("subject").filter(
-            id=session_param
-        ).first()
+        selected_session = (
+            QRSession.objects.select_related("course", "subject", "subject__course")
+            .filter(id=session_param)
+            .first()
+        )
     if selected_session is None:
         selected_session = (
             QRSession.objects.filter(is_active=True, expires_at__gt=timezone.now())
-            .select_related("subject")
+            .select_related("course", "subject", "subject__course")
             .first()
         )
     if selected_session is None:
@@ -461,7 +630,8 @@ def faculty_dashboard(request):
         )
 
     context = {
-        "subjects": subjects,
+        "courses": courses,
+        "available_semesters": all_semesters,
         "selected_session": selected_session,
         "qr_code_data_uri": qr_code_data_uri,
         "session_code_display": session_code_display,

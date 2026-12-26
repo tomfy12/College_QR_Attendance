@@ -1,0 +1,133 @@
+{% extends "university_admin/base_admin.html" %}
+{% load fee_tags %}
+
+{% block title %}Fee Account {{ fee_account.student.enrolment_number }} – Noble University Admin{% endblock %}
+{% block page_heading %}Fee Account: {{ fee_account.student.full_name }}{% endblock %}
+{% block page_subheading %}{{ fee_account.student.enrolment_number }} · {{ fee_account.course.name }}{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <a href="{% url 'university_admin:fee_list' %}" class="btn btn-nu-outline btn-sm admin-btn-tap">← All Fee Accounts</a>
+    <a href="{% url 'university_admin:student_detail' fee_account.student.pk %}" class="btn btn-nu-outline btn-sm admin-btn-tap">Student Profile</a>
+</div>
+
+<div class="row g-3 mb-4">
+    <div class="col-6 col-md-3">
+        <div class="admin-kpi-card p-3 h-100">
+            <div class="small fw-semibold" style="color: #5F6965;">Total Payable</div>
+            <div class="fs-5 fw-bold mt-1" style="color: #174A3B;">{{ fee_account.total_payable|inr }}</div>
+        </div>
+    </div>
+    <div class="col-6 col-md-3">
+        <div class="admin-kpi-card p-3 h-100">
+            <div class="small fw-semibold" style="color: #5F6965;">Amount Paid</div>
+            <div class="fs-5 fw-bold mt-1" style="color: #198754;">{{ fee_account.amount_received|inr }}</div>
+        </div>
+    </div>
+    <div class="col-6 col-md-3">
+        <div class="admin-kpi-card p-3 h-100">
+            <div class="small fw-semibold" style="color: #5F6965;">Remaining Balance</div>
+            <div class="fs-5 fw-bold mt-1" style="color: #B42318;">{{ fee_account.remaining_balance|inr }}</div>
+        </div>
+    </div>
+    <div class="col-6 col-md-3">
+        <div class="admin-kpi-card p-3 h-100">
+            <div class="small fw-semibold" style="color: #5F6965;">Admission Fee</div>
+            <div class="fs-5 fw-bold mt-1">{{ fee_account.admission_paid|inr }} / {{ fee_account.admission_fee|inr }}</div>
+        </div>
+    </div>
+</div>
+
+<div class="nu-card mb-4">
+    <div class="nu-card-header">
+        <h5 class="mb-0 brand-title">Semester-wise Schedule (1–6)</h5>
+    </div>
+    <div class="p-0">
+        <div class="table-responsive">
+            <table class="table nu-table align-middle mb-0">
+                <thead>
+                    <tr>
+                        <th>Semester</th>
+                        <th>Due Date</th>
+                        <th>Scheduled</th>
+                        <th>Paid</th>
+                        <th>Remaining</th>
+                        <th>Status</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for sem in semester_fees %}
+                        <tr>
+                            <td class="fw-semibold">Semester {{ sem.semester_number }}</td>
+                            <td class="small">{{ sem.due_date|date:"d M Y" }}</td>
+                            <td>{{ sem.scheduled_amount|inr }}</td>
+                            <td>{{ sem.amount_paid|inr }}</td>
+                            <td>{{ sem.remaining_amount|inr }}</td>
+                            <td>
+                                {% if sem.status == "PAID" %}
+                                    <span class="badge rounded-pill badge-present">PAID</span>
+                                {% elif sem.status == "PARTIAL" %}
+                                    <span class="badge rounded-pill badge-partial">PARTIAL</span>
+                                {% else %}
+                                    <span class="badge rounded-pill badge-absent">NOT PAID</span>
+                                {% endif %}
+                            </td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<div class="nu-card">
+    <div class="nu-card-header">
+        <h5 class="mb-0 brand-title">Payment &amp; Receipt History ({{ receipts|length }})</h5>
+    </div>
+    <div class="p-0">
+        {% if receipts %}
+            <div class="table-responsive">
+                <table class="table nu-table align-middle mb-0">
+                    <thead>
+                        <tr>
+                            <th>Receipt #</th>
+                            <th>Component</th>
+                            <th>Date</th>
+                            <th>Amount</th>
+                            <th>Type</th>
+                            <th>Status</th>
+                            <th class="text-end">Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for r in receipts %}
+                            <tr>
+                                <td class="fw-semibold">{{ r.receipt_number }}</td>
+                                <td>{{ r.get_component_display }}{% if r.semester_number %} (Sem {{ r.semester_number }}){% endif %}</td>
+                                <td class="small">{{ r.payment_date|date:"d M Y" }}</td>
+                                <td class="fw-semibold">{{ r.amount_received|inr }}</td>
+                                <td>{% if r.is_demo %}Simulated{% else %}Genuine{% endif %}</td>
+                                <td>
+                                    {% if r.is_reversed %}
+                                        <span class="badge rounded-pill badge-absent">Reversed</span>
+                                    {% elif r.payment_status == "PAID" %}
+                                        <span class="badge rounded-pill badge-present">PAID</span>
+                                    {% else %}
+                                        <span class="badge rounded-pill badge-partial">PARTIAL</span>
+                                    {% endif %}
+                                </td>
+                                <td class="text-end">
+                                    <a href="{% url 'university_admin:receipt_detail' r.pk %}" class="btn btn-nu-outline btn-sm">View</a>
+                                    <a href="{% url 'university_admin:receipt_download' r.pk %}" class="btn btn-nu-outline btn-sm">Download</a>
+                                </td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        {% else %}
+            <div class="p-4 text-center small" style="color: #5F6965;">No receipts recorded for this account.</div>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}

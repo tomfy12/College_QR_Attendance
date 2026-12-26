@@ -1,0 +1,110 @@
+{% extends "university_admin/base_admin.html" %}
+{% load fee_tags %}
+
+{% block title %}{{ student_obj.enrolment_number }} – Student Details{% endblock %}
+{% block page_heading %}Student Profile: {{ student_obj.full_name }}{% endblock %}
+{% block page_subheading %}Enrolment {{ student_obj.enrolment_number }} · {{ student_obj.academic_status.label }}{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <a href="{% url 'university_admin:student_list' %}" class="btn btn-nu-outline btn-sm admin-btn-tap">← All Students</a>
+    <div class="d-flex flex-wrap gap-2">
+        <a href="{% url 'university_admin:student_edit' student_obj.pk %}" class="btn btn-nu btn-sm admin-btn-tap">Edit Student</a>
+        <form method="post" action="{% url 'university_admin:student_toggle' student_obj.pk %}" class="d-inline">
+            {% csrf_token %}
+            <input type="hidden" name="next" value="{% url 'university_admin:student_detail' student_obj.pk %}">
+            <button type="submit" class="btn btn-sm admin-btn-tap {% if student_obj.user.is_active %}btn-outline-danger{% else %}btn-outline-success{% endif %}" data-confirm-form data-confirm-message="{% if student_obj.user.is_active %}Deactivate account {{ student_obj.enrolment_number }}?{% else %}Activate account {{ student_obj.enrolment_number }}?{% endif %}">
+                {% if student_obj.user.is_active %}Deactivate Account{% else %}Activate Account{% endif %}
+            </button>
+        </form>
+    </div>
+</div>
+
+<div class="row g-3 mb-4">
+    <div class="col-12 col-lg-6">
+        <div class="nu-card h-100">
+            <div class="nu-card-header">
+                <h5 class="mb-0 brand-title">Student &amp; Academic Details</h5>
+            </div>
+            <div class="p-4 small">
+                <div class="mb-2"><strong>Full Name:</strong> {{ student_obj.full_name }}</div>
+                <div class="mb-2"><strong>Enrolment Number:</strong> {{ student_obj.enrolment_number }}</div>
+                <div class="mb-2"><strong>Email:</strong> {{ student_obj.user.email|default:"—" }}</div>
+                <div class="mb-2"><strong>Course:</strong> {% if student_obj.course %}{{ student_obj.course.name }} ({{ student_obj.course.code }}){% else %}Unassigned{% endif %}</div>
+                <div class="mb-2"><strong>Admission Batch:</strong> {% if student_obj.academic_status.batch_year %}{{ student_obj.academic_status.batch_year }} Batch{% else %}—{% endif %}</div>
+                <div class="mb-2"><strong>Academic Status:</strong> {{ student_obj.academic_status.label }}</div>
+                <div class="mb-0">
+                    <strong>Account Status:</strong>
+                    {% if student_obj.user.is_active %}
+                        <span class="badge rounded-pill badge-present">Active</span>
+                    {% else %}
+                        <span class="badge rounded-pill badge-absent">Inactive</span>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-12 col-lg-6">
+        <div class="nu-card h-100">
+            <div class="nu-card-header d-flex justify-content-between align-items-center">
+                <h5 class="mb-0 brand-title">Fee &amp; Attendance Summary</h5>
+                {% if fee_account %}
+                    <a href="{% url 'university_admin:fee_detail' fee_account.pk %}" class="btn btn-nu-outline btn-sm">Fee Breakdown</a>
+                {% endif %}
+            </div>
+            <div class="p-4 small">
+                <div class="mb-2"><strong>Attendance Records:</strong> {{ present_count }} Present · {{ absent_count }} Absent</div>
+                {% if fee_account %}
+                    <div class="mb-2"><strong>Total Payable:</strong> {{ fee_account.total_payable|inr }}</div>
+                    <div class="mb-2"><strong>Total Paid:</strong> {{ fee_account.amount_received|inr }}</div>
+                    <div class="mb-2"><strong>Remaining Balance:</strong> {{ fee_account.remaining_balance|inr }}</div>
+                    <div class="mb-0"><strong>Receipts Recorded:</strong> {{ receipts|length }}</div>
+                {% else %}
+                    <div class="text-muted">No fee account assigned to this student.</div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="nu-card">
+    <div class="nu-card-header">
+        <h5 class="mb-0 brand-title">Recent Attendance Records</h5>
+    </div>
+    <div class="p-0">
+        {% if attendance_records %}
+            <div class="table-responsive">
+                <table class="table nu-table align-middle mb-0">
+                    <thead>
+                        <tr>
+                            <th>Date</th>
+                            <th>Subject</th>
+                            <th>Status</th>
+                            <th>Remarks</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for rec in attendance_records %}
+                            <tr>
+                                <td>{{ rec.date|date:"d M Y" }}</td>
+                                <td>{% if rec.subject %}{{ rec.subject.code }} – {{ rec.subject.name }}{% else %}—{% endif %}</td>
+                                <td>
+                                    {% if rec.status == "PRESENT" %}
+                                        <span class="badge rounded-pill badge-present">Present</span>
+                                    {% else %}
+                                        <span class="badge rounded-pill badge-absent">Absent</span>
+                                    {% endif %}
+                                </td>
+                                <td class="small">{{ rec.remarks|default:"—" }}</td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        {% else %}
+            <div class="p-4 text-center small" style="color: #5F6965;">No attendance records for this student.</div>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}

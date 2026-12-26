@@ -47,21 +47,32 @@
                 <div class="nu-card h-100">
                     <div class="nu-card-header">
                         <h5 class="mb-0 brand-title">Generate Attendance QR</h5>
-                        <small style="color: #5F6965;">Select subject and expiration window</small>
+                        <small style="color: #5F6965;">Select semester and expiration window</small>
                     </div>
                     <div class="p-4">
-                        {% if subjects %}
+                        {% if courses and available_semesters %}
                             <form method="post">
                                 {% csrf_token %}
                                 <input type="hidden" name="action" value="create">
 
                                 <div class="mb-3">
-                                    <label for="id_subject" class="form-label">Subject</label>
-                                    <select name="subject_id" id="id_subject" class="form-select" required>
-                                        <option value="" disabled selected>Choose a subject...</option>
-                                        {% for subject in subjects %}
-                                            <option value="{{ subject.id }}" {% if selected_session and selected_session.subject_id == subject.id %}selected{% endif %}>
-                                                {{ subject.code }} – {{ subject.name }} (Sem {{ subject.semester }})
+                                    <label for="id_course" class="form-label">Course</label>
+                                    <select name="course_id" id="id_course" class="form-select" required>
+                                        {% for course in courses %}
+                                            <option value="{{ course.id }}" {% if selected_session and selected_session.target_course and selected_session.target_course.id == course.id %}selected{% elif forloop.first and not selected_session %}selected{% endif %}>
+                                                {{ course.code }} – {{ course.name }}
+                                            </option>
+                                        {% endfor %}
+                                    </select>
+                                </div>
+
+                                <div class="mb-3">
+                                    <label for="id_semester" class="form-label">Semester</label>
+                                    <select name="semester" id="id_semester" class="form-select" required>
+                                        <option value="" disabled {% if not selected_session %}selected{% endif %}>Choose a semester...</option>
+                                        {% for sem in available_semesters %}
+                                            <option value="{{ sem }}" {% if selected_session and selected_session.target_semester == sem %}selected{% endif %}>
+                                                Semester {{ sem }}
                                             </option>
                                         {% endfor %}
                                     </select>
@@ -83,7 +94,7 @@
                         {% else %}
                             <div class="nu-empty-box p-4 text-center">
                                 <p class="small mb-3" style="color: #5F6965;">
-                                    No subjects found yet. Add a Course and Subject in Django Admin first.
+                                    No active courses or semesters found yet. Configure courses and subjects in Admin first.
                                 </p>
                                 <a href="/admin/academics/subject/add/" class="btn btn-nu btn-sm">Add Subject in Admin</a>
                             </div>
@@ -99,13 +110,15 @@
                         <div>
                             <h5 class="mb-0 brand-title">
                                 {% if selected_session %}
-                                    {{ selected_session.subject.code }} – {{ selected_session.subject.name }}
+                                    {{ selected_session.display_label }}
                                 {% else %}
                                     Current QR Session
                                 {% endif %}
                             </h5>
                             {% if selected_session %}
-                                <small style="color: #5F6965;">Expires at {{ selected_session.expires_at|date:"d M Y, h:i A" }}</small>
+                                <small style="color: #5F6965;">
+                                    Date: {{ selected_session.attendance_date|date:"d M Y" }} · Expires at {{ selected_session.expires_at|date:"d M Y, h:i A" }}
+                                </small>
                             {% endif %}
                         </div>
                         {% if selected_session %}
@@ -220,7 +233,8 @@
                         <table class="table nu-table table-hover align-middle mb-0">
                             <thead>
                                 <tr>
-                                    <th>Subject</th>
+                                    <th>Course / Semester</th>
+                                    <th>Attendance Date</th>
                                     <th>Created</th>
                                     <th>Expires</th>
                                     <th>Status</th>
@@ -230,7 +244,8 @@
                             <tbody>
                                 {% for s in recent_sessions %}
                                     <tr>
-                                        <td class="fw-semibold">{{ s.subject.code }} – {{ s.subject.name }}</td>
+                                        <td class="fw-semibold">{{ s.display_label }}</td>
+                                        <td class="small" style="color: #5F6965;">{{ s.attendance_date|date:"d M Y" }}</td>
                                         <td class="small" style="color: #5F6965;">{{ s.created_at|date:"d M Y, h:i A" }}</td>
                                         <td class="small" style="color: #5F6965;">{{ s.expires_at|date:"h:i A" }}</td>
                                         <td>

@@ -1,0 +1,72 @@
+{% extends "university_admin/base_admin.html" %}
+
+{% block title %}QR Session #{{ session_obj.pk }} – Noble University Admin{% endblock %}
+{% block page_heading %}QR Session Details{% endblock %}
+{% block page_subheading %}{{ session_obj.display_label }} · {{ session_obj.attendance_date|date:"d M Y" }}{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <a href="{% url 'university_admin:qr_session_list' %}" class="btn btn-nu-outline btn-sm admin-btn-tap">← All QR Sessions</a>
+</div>
+
+<div class="nu-card mb-4">
+    <div class="nu-card-header d-flex justify-content-between align-items-center">
+        <h5 class="mb-0 brand-title">Session Summary</h5>
+        {% if session_obj.is_valid %}
+            <span class="badge rounded-pill badge-present">Active</span>
+        {% elif not session_obj.is_active %}
+            <span class="badge rounded-pill badge-absent">Closed</span>
+        {% else %}
+            <span class="badge rounded-pill badge-partial">Expired</span>
+        {% endif %}
+    </div>
+    <div class="p-4 small row g-3">
+        <div class="col-12 col-sm-6 col-md-3"><strong>Course:</strong> {{ session_obj.target_course.code|default:"—" }}</div>
+        <div class="col-12 col-sm-6 col-md-3"><strong>Semester:</strong> Semester {{ session_obj.target_semester|default:"—" }}</div>
+        <div class="col-12 col-sm-6 col-md-3"><strong>Attendance Date:</strong> {{ session_obj.attendance_date|date:"d M Y" }}</div>
+        <div class="col-12 col-sm-6 col-md-3"><strong>Session Type:</strong> {% if session_obj.subject %}{{ session_obj.subject.code }} – {{ session_obj.subject.name }}{% else %}Daily Attendance{% endif %}</div>
+        <div class="col-12 col-sm-6 col-md-3"><strong>Created By:</strong> {{ session_obj.created_by.username }}</div>
+        <div class="col-12 col-sm-6 col-md-3"><strong>Expires At:</strong> {{ session_obj.expires_at|date:"d M Y, h:i A" }}</div>
+    </div>
+</div>
+
+<div class="nu-card">
+    <div class="nu-card-header">
+        <h5 class="mb-0 brand-title">Session Attendance List ({{ attendees|length }})</h5>
+    </div>
+    <div class="p-0">
+        {% if attendees %}
+            <div class="table-responsive">
+                <table class="table nu-table align-middle mb-0">
+                    <thead>
+                        <tr>
+                            <th>Enrolment</th>
+                            <th>Student Name</th>
+                            <th>Status</th>
+                            <th>Recorded At</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for item in attendees %}
+                            <tr>
+                                <td class="fw-semibold">{{ item.student.enrolment_number }}</td>
+                                <td>{{ item.student.full_name }}</td>
+                                <td>
+                                    {% if item.status == "PRESENT" %}
+                                        <span class="badge rounded-pill badge-present">Present</span>
+                                    {% else %}
+                                        <span class="badge rounded-pill badge-absent">Absent</span>
+                                    {% endif %}
+                                </td>
+                                <td class="small">{{ item.marked_at|date:"d M Y, h:i A" }}</td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        {% else %}
+            <div class="p-4 text-center small" style="color: #5F6965;">No attendance records attached to this session.</div>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}

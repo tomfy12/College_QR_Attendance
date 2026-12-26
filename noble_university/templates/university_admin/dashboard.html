@@ -1,0 +1,248 @@
+{% extends "university_admin/base_admin.html" %}
+{% load fee_tags %}
+
+{% block title %}Admin Dashboard – Noble University{% endblock %}
+{% block page_heading %}University Overview{% endblock %}
+{% block page_subheading %}Live academic, attendance, and fee statistics across Noble University{% endblock %}
+
+{% block content %}
+<!-- Primary KPI Row -->
+<div class="row g-3 mb-4">
+    <div class="col-12 col-sm-6 col-xl-3">
+        <div class="admin-kpi-card p-3 p-md-4 h-100">
+            <div class="d-flex justify-content-between align-items-start">
+                <div>
+                    <div class="small fw-semibold" style="color: #5F6965;">Total Students</div>
+                    <div class="display-6 fw-bold mt-1" style="color: #174A3B;">{{ total_students }}</div>
+                    <small style="color: #5F6965;">{{ active_students }} active account{{ active_students|pluralize }}</small>
+                </div>
+                <span class="stat-icon-box stat-icon-green">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>
+                    </svg>
+                </span>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-12 col-sm-6 col-xl-3">
+        <div class="admin-kpi-card p-3 p-md-4 h-100">
+            <div class="d-flex justify-content-between align-items-start">
+                <div>
+                    <div class="small fw-semibold" style="color: #5F6965;">Total Faculty</div>
+                    <div class="display-6 fw-bold mt-1" style="color: #174A3B;">{{ total_faculty }}</div>
+                    <small style="color: #5F6965;">Staff / faculty accounts</small>
+                </div>
+                <span class="stat-icon-box stat-icon-gold">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>
+                    </svg>
+                </span>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-12 col-sm-6 col-xl-3">
+        <div class="admin-kpi-card p-3 p-md-4 h-100">
+            <div class="d-flex justify-content-between align-items-start">
+                <div>
+                    <div class="small fw-semibold" style="color: #5F6965;">Total Courses</div>
+                    <div class="display-6 fw-bold mt-1" style="color: #174A3B;">{{ total_courses }}</div>
+                    <small style="color: #5F6965;">{{ active_batches_count }} active academic batch{{ active_batches_count|pluralize:"es" }}</small>
+                </div>
+                <span class="stat-icon-box stat-icon-green">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/>
+                    </svg>
+                </span>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-12 col-sm-6 col-xl-3">
+        <div class="admin-kpi-card p-3 p-md-4 h-100">
+            <div class="d-flex justify-content-between align-items-start">
+                <div>
+                    <div class="small fw-semibold" style="color: #5F6965;">Today's Attendance</div>
+                    <div class="display-6 fw-bold mt-1" style="color: #174A3B;">{{ today_total }}</div>
+                    <small style="color: #5F6965;">
+                        <span style="color: #198754; font-weight: 600;">{{ today_present }} Present</span> ·
+                        <span style="color: #B42318; font-weight: 600;">{{ today_absent }} Absent</span>
+                    </small>
+                </div>
+                <span class="stat-icon-box stat-icon-gold">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <rect width="18" height="18" x="3" y="4" rx="2"/><path d="m9 16 2 2 4-4"/>
+                    </svg>
+                </span>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Fee & Batch Overview Row -->
+<div class="row g-3 mb-4">
+    <div class="col-12 col-lg-5">
+        <div class="nu-card h-100">
+            <div class="nu-card-header d-flex justify-content-between align-items-center">
+                <div>
+                    <h5 class="mb-0 brand-title">Fee Overview</h5>
+                    <small style="color: #5F6965;">Collections and remaining balances</small>
+                </div>
+                <a href="{% url 'university_admin:fee_list' %}" class="btn btn-nu-outline btn-sm">View Fees</a>
+            </div>
+            <div class="p-4">
+                <div class="p-3 rounded-3 mb-3" style="background-color: #F6F7F3; border: 1px solid #E5E8E3;">
+                    <div class="small fw-semibold" style="color: #5F6965;">Total Fee Collection</div>
+                    <div class="fs-4 fw-bold mt-1" style="color: #198754;">{{ total_fee_collection|inr }}</div>
+                    <small style="color: #5F6965;">Across non-reversed fee receipts</small>
+                </div>
+                <div class="p-3 rounded-3" style="background-color: #F6F7F3; border: 1px solid #E5E8E3;">
+                    <div class="small fw-semibold" style="color: #5F6965;">Pending Fee Balance</div>
+                    <div class="fs-4 fw-bold mt-1" style="color: #B42318;">{{ pending_fee_total|inr }}</div>
+                    <small style="color: #5F6965;">Remaining balance across active accounts</small>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-12 col-lg-7">
+        <div class="nu-card h-100">
+            <div class="nu-card-header d-flex justify-content-between align-items-center">
+                <div>
+                    <h5 class="mb-0 brand-title">Active Academic Batches</h5>
+                    <small style="color: #5F6965;">Dynamic enrolment-prefix distribution</small>
+                </div>
+                <a href="{% url 'university_admin:batch_list' %}" class="btn btn-nu-outline btn-sm">Manage Batches</a>
+            </div>
+            <div class="p-0">
+                <div class="table-responsive">
+                    <table class="table nu-table align-middle mb-0">
+                        <thead>
+                            <tr>
+                                <th>Batch</th>
+                                <th>Prefix</th>
+                                <th>Current Status</th>
+                                <th class="text-end">Students</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for item in batch_summaries %}
+                                <tr>
+                                    <td class="fw-semibold">{{ item.batch_year }} Batch</td>
+                                    <td><code>{{ item.prefix }}...</code></td>
+                                    <td>
+                                        <span class="badge rounded-pill {% if item.semester %}badge-present{% else %}badge-partial{% endif %}">
+                                            {{ item.label }}
+                                        </span>
+                                    </td>
+                                    <td class="text-end fw-bold">{{ item.count }}</td>
+                                </tr>
+                            {% endfor %}
+                            {% if unassigned_count %}
+                                <tr>
+                                    <td class="fw-semibold">Unassigned</td>
+                                    <td>—</td>
+                                    <td><span class="nu-accent-pill">No Course Assigned</span></td>
+                                    <td class="text-end fw-bold">{{ unassigned_count }}</td>
+                                </tr>
+                            {% endif %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Recent Activity Row -->
+<div class="row g-3">
+    <div class="col-12 col-xl-6">
+        <div class="nu-card h-100">
+            <div class="nu-card-header d-flex justify-content-between align-items-center">
+                <div>
+                    <h5 class="mb-0 brand-title">Recent Student Registrations</h5>
+                    <small style="color: #5F6965;">Newest enrolled accounts</small>
+                </div>
+                <a href="{% url 'university_admin:student_list' %}" class="btn btn-nu-outline btn-sm">All Students</a>
+            </div>
+            <div class="p-0">
+                {% if recent_students %}
+                    <div class="table-responsive">
+                        <table class="table nu-table align-middle mb-0">
+                            <thead>
+                                <tr>
+                                    <th>Enrolment</th>
+                                    <th>Name</th>
+                                    <th>Status</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for st in recent_students %}
+                                    <tr>
+                                        <td>
+                                            <a href="{% url 'university_admin:student_detail' st.pk %}" class="link-nu">
+                                                {{ st.enrolment_number }}
+                                            </a>
+                                        </td>
+                                        <td class="fw-medium">{{ st.full_name }}</td>
+                                        <td><span class="nu-accent-pill">{{ st.academic_status.label }}</span></td>
+                                    </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                {% else %}
+                    <div class="p-4 text-center small" style="color: #5F6965;">No students registered yet.</div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+
+    <div class="col-12 col-xl-6">
+        <div class="nu-card h-100">
+            <div class="nu-card-header d-flex justify-content-between align-items-center">
+                <div>
+                    <h5 class="mb-0 brand-title">Recent Attendance Activity</h5>
+                    <small style="color: #5F6965;">Latest recorded sessions ({{ today|date:"d M Y" }})</small>
+                </div>
+                <a href="{% url 'university_admin:attendance_list' %}" class="btn btn-nu-outline btn-sm">Audit Log</a>
+            </div>
+            <div class="p-0">
+                {% if recent_attendance %}
+                    <div class="table-responsive">
+                        <table class="table nu-table align-middle mb-0">
+                            <thead>
+                                <tr>
+                                    <th>Student</th>
+                                    <th>Subject</th>
+                                    <th>Status</th>
+                                    <th>Date</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for rec in recent_attendance %}
+                                    <tr>
+                                        <td class="fw-medium">{{ rec.student.enrolment_number }}</td>
+                                        <td>{% if rec.subject %}{{ rec.subject.code }}{% else %}—{% endif %}</td>
+                                        <td>
+                                            {% if rec.status == "PRESENT" %}
+                                                <span class="badge rounded-pill badge-present">Present</span>
+                                            {% else %}
+                                                <span class="badge rounded-pill badge-absent">Absent</span>
+                                            {% endif %}
+                                        </td>
+                                        <td class="small" style="color: #5F6965;">{{ rec.date|date:"d M Y" }}</td>
+                                    </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                {% else %}
+                    <div class="p-4 text-center small" style="color: #5F6965;">No attendance activity recorded yet.</div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

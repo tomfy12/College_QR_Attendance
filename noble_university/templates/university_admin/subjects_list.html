@@ -1,0 +1,81 @@
+{% extends "university_admin/base_admin.html" %}
+
+{% block title %}Subject Management – Noble University Admin{% endblock %}
+{% block page_heading %}Subject Management{% endblock %}
+{% block page_subheading %}View, add, and edit subjects by course and semester{% endblock %}
+
+{% block content %}
+<div class="nu-card">
+    <div class="nu-card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <div>
+            <h5 class="mb-0 brand-title">Subjects ({{ subjects|length }})</h5>
+            <small style="color: #5F6965;">Academic catalog across semesters</small>
+        </div>
+        <a href="{% url 'university_admin:subject_add' %}" class="btn btn-nu btn-sm admin-btn-tap">+ Add Subject</a>
+    </div>
+
+    <div class="p-3 p-md-4 border-bottom" style="border-color: #E5E8E3 !important; background-color: #F6F7F3;">
+        <form method="get" class="row g-2 admin-filter-bar align-items-end">
+            <div class="col-12 col-md-4">
+                <label for="q" class="form-label small mb-1">Search</label>
+                <input type="text" id="q" name="q" value="{{ query }}" class="form-control" placeholder="Subject code or name...">
+            </div>
+            <div class="col-6 col-md-3">
+                <label for="course" class="form-label small mb-1">Course</label>
+                <select id="course" name="course" class="form-select">
+                    <option value="">All Courses</option>
+                    {% for c in courses %}
+                        <option value="{{ c.pk }}" {% if course_filter == c.pk|stringformat:"s" %}selected{% endif %}>{{ c.code }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col-6 col-md-2">
+                <label for="semester" class="form-label small mb-1">Semester</label>
+                <select id="semester" name="semester" class="form-select">
+                    <option value="">All</option>
+                    {% for sem in semester_choices %}
+                        <option value="{{ sem }}" {% if sem_filter == sem|stringformat:"s" %}selected{% endif %}>Sem {{ sem }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col-12 col-md-3 d-flex gap-2">
+                <button type="submit" class="btn btn-nu flex-grow-1 admin-btn-tap">Filter</button>
+                <a href="{% url 'university_admin:subject_list' %}" class="btn btn-nu-outline admin-btn-tap">Reset</a>
+            </div>
+        </form>
+    </div>
+
+    <div class="p-0">
+        {% if subjects %}
+            <div class="table-responsive">
+                <table class="table nu-table table-hover align-middle mb-0">
+                    <thead>
+                        <tr>
+                            <th>Code</th>
+                            <th>Subject Name</th>
+                            <th>Course</th>
+                            <th>Semester</th>
+                            <th class="text-end">Action</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for subj in subjects %}
+                            <tr>
+                                <td class="fw-bold" style="color: #174A3B;">{{ subj.code }}</td>
+                                <td class="fw-medium">{{ subj.name }}</td>
+                                <td>{{ subj.course.code }}</td>
+                                <td><span class="nu-accent-pill">Semester {{ subj.semester }}</span></td>
+                                <td class="text-end">
+                                    <a href="{% url 'university_admin:subject_edit' subj.pk %}" class="btn btn-nu-outline btn-sm">Edit</a>
+                                </td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        {% else %}
+            <div class="p-4 text-center small" style="color: #5F6965;">No subjects match your filters.</div>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}

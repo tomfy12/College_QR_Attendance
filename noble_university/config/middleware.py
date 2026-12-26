@@ -31,8 +31,10 @@ class PortalSessionMiddleware(SessionMiddleware):
     """Keep student and staff/faculty portal session cookies separate."""
 
     def _get_cookie_name(self, request):
-        if request.path.startswith("/attendance/faculty/") or request.path.startswith(
-            "/admin/"
+        if (
+            request.path.startswith("/attendance/faculty/")
+            or request.path.startswith("/admin/")
+            or request.path.startswith("/university-admin/")
         ):
             return getattr(settings, "STAFF_SESSION_COOKIE_NAME", "staff_sessionid")
         return settings.SESSION_COOKIE_NAME

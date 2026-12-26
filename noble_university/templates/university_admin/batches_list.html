@@ -1,0 +1,60 @@
+{% extends "university_admin/base_admin.html" %}
+
+{% block title %}Batch &amp; Semester Management – Noble University Admin{% endblock %}
+{% block page_heading %}Batch &amp; Semester Management{% endblock %}
+{% block page_subheading %}Centralized enrolment-prefix mapping and synchronization{% endblock %}
+
+{% block content %}
+<div class="nu-card">
+    <div class="nu-card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <div>
+            <h5 class="mb-0 brand-title">Academic Batches</h5>
+            <small style="color: #5F6965;">Centralized rules in <code>accounts.models.BATCH_RULES</code></small>
+        </div>
+        <form method="post" action="{% url 'university_admin:batch_sync' %}">
+            {% csrf_token %}
+            <button type="submit" class="btn btn-nu btn-sm admin-btn-tap" data-confirm-form data-confirm-message="Synchronize Student.semester for all assigned students based on their enrolment number prefix? Unassigned students will remain untouched.">
+                Sync Student Semesters
+            </button>
+        </form>
+    </div>
+
+    <div class="p-0">
+        <div class="table-responsive">
+            <table class="table nu-table align-middle mb-0">
+                <thead>
+                    <tr>
+                        <th>Prefix</th>
+                        <th>Admission Batch</th>
+                        <th>Academic Status</th>
+                        <th>Active Subjects</th>
+                        <th class="text-end">Assigned Students</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for item in batch_summaries %}
+                        <tr>
+                            <td><code>{{ item.prefix }}...</code></td>
+                            <td class="fw-semibold">{{ item.batch_year }} Batch</td>
+                            <td>
+                                <span class="badge rounded-pill {% if item.semester %}badge-present{% else %}badge-partial{% endif %}">
+                                    {{ item.label }}
+                                </span>
+                            </td>
+                            <td>{{ item.subject_count }}</td>
+                            <td class="text-end fw-bold">{{ item.count }}</td>
+                        </tr>
+                    {% endfor %}
+                    <tr>
+                        <td>—</td>
+                        <td class="fw-semibold">Unassigned Accounts</td>
+                        <td><span class="nu-accent-pill">No Course / Semester</span></td>
+                        <td>—</td>
+                        <td class="text-end fw-bold">{{ unassigned_count }}</td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+{% endblock %}

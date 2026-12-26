@@ -1,0 +1,99 @@
+{% extends "university_admin/base_admin.html" %}
+
+{% block title %}QR Session Management – Noble University Admin{% endblock %}
+{% block page_heading %}QR Session Management{% endblock %}
+{% block page_subheading %}Inspect faculty-generated QR attendance sessions and attendee logs{% endblock %}
+
+{% block content %}
+<div class="nu-card">
+    <div class="nu-card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <div>
+            <h5 class="mb-0 brand-title">QR Sessions ({{ sessions|length }})</h5>
+            <small style="color: #5F6965;">Read-only audit of class attendance sessions</small>
+        </div>
+        <a href="{% url 'university_admin:attendance_list' %}" class="btn btn-nu-outline btn-sm">Attendance Records</a>
+    </div>
+
+    <div class="p-3 p-md-4 border-bottom" style="border-color: #E5E8E3 !important; background-color: #F6F7F3;">
+        <form method="get" class="row g-2 admin-filter-bar align-items-end">
+            <div class="col-6 col-md-4">
+                <label for="semester" class="form-label small mb-1">Semester</label>
+                <select id="semester" name="semester" class="form-select">
+                    <option value="">All Semesters</option>
+                    {% for sem in semester_choices %}
+                        <option value="{{ sem }}" {% if sem_filter == sem|stringformat:"s" %}selected{% endif %}>Semester {{ sem }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col-6 col-md-4">
+                <label for="state" class="form-label small mb-1">Session State</label>
+                <select id="state" name="state" class="form-select">
+                    <option value="">All States</option>
+                    <option value="active" {% if state_filter == "active" %}selected{% endif %}>Active</option>
+                    <option value="expired" {% if state_filter == "expired" %}selected{% endif %}>Expired</option>
+                    <option value="closed" {% if state_filter == "closed" %}selected{% endif %}>Closed</option>
+                </select>
+            </div>
+            <div class="col-12 col-md-4 d-flex gap-2">
+                <button type="submit" class="btn btn-nu flex-grow-1 admin-btn-tap">Filter</button>
+                <a href="{% url 'university_admin:qr_session_list' %}" class="btn btn-nu-outline admin-btn-tap">Reset</a>
+            </div>
+        </form>
+    </div>
+
+    <div class="p-0">
+        {% if sessions %}
+            <div class="table-responsive">
+                <table class="table nu-table table-hover align-middle mb-0">
+                    <thead>
+                        <tr>
+                            <th>Course / Semester</th>
+                            <th>Attendance Date</th>
+                            <th>Created By</th>
+                            <th>Created</th>
+                            <th>Expires</th>
+                            <th>Status</th>
+                            <th>Records</th>
+                            <th class="text-end">Action</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for s in sessions %}
+                            <tr>
+                                <td>
+                                    {% if s.subject %}
+                                        <div class="fw-semibold">{{ s.subject.code }} – {{ s.subject.name }}</div>
+                                        <small style="color: #5F6965;">{{ s.target_course.code|default:"" }} · Sem {{ s.target_semester|default:"—" }} (Legacy)</small>
+                                    {% else %}
+                                        <div class="fw-semibold">{{ s.target_course.code|default:"Course" }} – Semester {{ s.target_semester|default:"—" }}</div>
+                                        <small style="color: #5F6965;">Daily Attendance</small>
+                                    {% endif %}
+                                </td>
+                                <td class="small">{{ s.attendance_date|date:"d M Y" }}</td>
+                                <td>{{ s.created_by.username }}</td>
+                                <td class="small">{{ s.created_at|date:"d M Y, h:i A" }}</td>
+                                <td class="small">{{ s.expires_at|date:"d M Y, h:i A" }}</td>
+                                <td>
+                                    {% if s.is_valid %}
+                                        <span class="badge rounded-pill badge-present">Active</span>
+                                    {% elif not s.is_active %}
+                                        <span class="badge rounded-pill badge-absent">Closed</span>
+                                    {% else %}
+                                        <span class="badge rounded-pill badge-partial">Expired</span>
+                                    {% endif %}
+                                </td>
+                                <td class="fw-semibold">{{ s.attendance_count }}</td>
+                                <td class="text-end">
+                                    <a href="{% url 'university_admin:qr_session_detail' s.pk %}" class="btn btn-nu-outline btn-sm">Inspect</a>
+                                </td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        {% else %}
+            <div class="p-4 text-center small" style="color: #5F6965;">No QR sessions found.</div>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}

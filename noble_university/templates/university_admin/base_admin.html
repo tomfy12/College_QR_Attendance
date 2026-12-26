@@ -1,0 +1,122 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}University Admin – Noble University{% endblock %}</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="{% static 'css/style.css' %}">
+</head>
+<body>
+    <!-- Mobile & Tablet Navbar (< 992px) -->
+    <nav class="navbar navbar-dark mobile-navbar d-lg-none px-3 py-2 no-print">
+        <div class="d-flex align-items-center gap-2">
+            <button class="btn btn-outline-light btn-sm admin-btn-tap px-2 py-1" type="button" data-bs-toggle="offcanvas" data-bs-target="#mobileAdminSidebar" aria-controls="mobileAdminSidebar" aria-label="Open admin menu">
+                <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/>
+                </svg>
+            </button>
+            <span class="navbar-brand mb-0 h6 fw-bold">Noble Admin</span>
+        </div>
+        <span class="badge rounded-pill" style="background-color: rgba(182, 154, 98, 0.25); color: #FFFFFF; border: 1px solid rgba(182, 154, 98, 0.6);">
+            {{ request.user.username }}
+        </span>
+    </nav>
+
+    <!-- Mobile & Tablet Offcanvas Drawer -->
+    <div class="offcanvas offcanvas-start sidebar-panel d-lg-none no-print" tabindex="-1" id="mobileAdminSidebar" aria-labelledby="mobileAdminSidebarLabel">
+        <div class="offcanvas-header border-bottom border-light border-opacity-25">
+            <div class="d-flex align-items-center gap-2">
+                <span class="nu-crest" style="width: 34px; height: 34px; font-size: 0.78rem;">NU</span>
+                <div>
+                    <h5 class="offcanvas-title fw-bold mb-0" id="mobileAdminSidebarLabel">Noble University</h5>
+                    <small style="color: rgba(255, 255, 255, 0.72); font-size: 0.74rem;">Administration Portal</small>
+                </div>
+            </div>
+            <button type="button" class="btn-close btn-close-white" data-bs-dismiss="offcanvas" aria-label="Close"></button>
+        </div>
+        <div class="offcanvas-body d-flex flex-column p-3">
+            {% include "university_admin/partials/admin_sidebar_nav.html" %}
+        </div>
+    </div>
+
+    <div class="admin-shell" id="admin-dashboard-shell">
+        <!-- Desktop & Laptop Collapsible Sidebar (>= 992px) -->
+        <aside class="admin-sidebar-desktop d-none d-lg-flex flex-column p-3 no-print">
+            <div class="sidebar-brand-row d-flex align-items-center gap-2 mb-2">
+                <span class="nu-crest" style="width: 38px; height: 38px; font-size: 0.85rem;">NU</span>
+                <div class="min-w-0">
+                    <div class="fw-bold lh-sm text-truncate">Noble University</div>
+                    <small style="color: rgba(255, 255, 255, 0.68); font-size: 0.75rem;">Superuser Admin</small>
+                </div>
+            </div>
+            {% include "university_admin/partials/admin_sidebar_nav.html" %}
+        </aside>
+
+        <!-- Main Content -->
+        <main class="admin-main d-flex flex-column">
+            <header class="dashboard-topbar px-3 px-md-4 py-3 d-flex flex-wrap justify-content-between align-items-center gap-3 no-print">
+                <div class="d-flex align-items-center gap-2 min-w-0">
+                    <button type="button" id="admin-sidebar-toggle" class="btn btn-nu-outline btn-sm d-none d-lg-inline-flex align-items-center" aria-expanded="true" title="Toggle Sidebar">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18"/>
+                        </svg>
+                    </button>
+                    <div class="min-w-0">
+                        <h4 class="mb-0 brand-title text-truncate">{% block page_heading %}University Administration{% endblock %}</h4>
+                        <small class="d-block text-truncate" style="color: #5F6965;">{% block page_subheading %}Noble University Portal Administration{% endblock %}</small>
+                    </div>
+                </div>
+                <div class="d-none d-sm-flex align-items-center gap-2 px-3 py-2 rounded-3" style="background-color: #F6F7F3; border: 1px solid #E5E8E3;">
+                    <div class="student-avatar" style="width: 32px; height: 32px; font-size: 0.82rem;">
+                        {{ request.user.username|slice:":1"|upper }}
+                    </div>
+                    <div class="lh-sm">
+                        <div class="fw-semibold small" style="color: #252B29;">{{ request.user.username }}</div>
+                        <small style="color: #174A3B; font-weight: 600;">Superuser</small>
+                    </div>
+                </div>
+            </header>
+
+            <div class="p-3 p-md-4 flex-grow-1">
+                {% if messages %}
+                    <div class="no-print">
+                        {% for message in messages %}
+                            <div class="alert alert-{% if message.tags == 'error' %}danger{% else %}{{ message.tags|default:'info' }}{% endif %} alert-dismissible fade show" role="alert">
+                                {{ message }}
+                                <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+                            </div>
+                        {% endfor %}
+                    </div>
+                {% endif %}
+
+                {% block content %}{% endblock %}
+            </div>
+        </main>
+    </div>
+
+    <!-- Confirmation Modal -->
+    <div class="modal fade no-print" id="adminConfirmModal" tabindex="-1" aria-labelledby="adminConfirmTitle" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content" style="border: 1px solid #E5E8E3; border-radius: 0.75rem;">
+                <div class="modal-header" style="background-color: #F6F7F3; border-bottom: 1px solid #E5E8E3;">
+                    <h5 class="modal-title brand-title fs-6" id="adminConfirmTitle">Confirm Administrative Action</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body small" style="color: #252B29;" id="adminConfirmMessage">
+                    Are you sure you want to proceed?
+                </div>
+                <div class="modal-footer" style="border-top: 1px solid #E5E8E3;">
+                    <button type="button" class="btn btn-nu-outline btn-sm admin-btn-tap" data-bs-dismiss="modal">Cancel</button>
+                    <button type="button" class="btn btn-nu btn-sm admin-btn-tap" id="adminConfirmSubmit">Confirm</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="{% static 'js/admin_dashboard.js' %}"></script>
+    {% block extra_js %}{% endblock %}
+</body>
+</html>

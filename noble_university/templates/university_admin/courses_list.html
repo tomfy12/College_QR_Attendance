@@ -1,0 +1,54 @@
+{% extends "university_admin/base_admin.html" %}
+
+{% block title %}Course Management – Noble University Admin{% endblock %}
+{% block page_heading %}Course Management{% endblock %}
+{% block page_subheading %}Manage academic degree programs and durations{% endblock %}
+
+{% block content %}
+<div class="nu-card">
+    <div class="nu-card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <div>
+            <h5 class="mb-0 brand-title">Courses ({{ courses|length }})</h5>
+            <small style="color: #5F6965;">Programs, durations, subjects, and enrolled students</small>
+        </div>
+        <a href="{% url 'university_admin:course_add' %}" class="btn btn-nu btn-sm admin-btn-tap">+ Add Course</a>
+    </div>
+    <div class="p-0">
+        {% if courses %}
+            <div class="table-responsive">
+                <table class="table nu-table table-hover align-middle mb-0">
+                    <thead>
+                        <tr>
+                            <th>Code</th>
+                            <th>Course Name</th>
+                            <th>Duration</th>
+                            <th>Subjects</th>
+                            <th>Students</th>
+                            <th class="text-end">Action</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for course in courses %}
+                            <tr>
+                                <td class="fw-bold" style="color: #174A3B;">{{ course.code }}</td>
+                                <td>
+                                    <div class="fw-medium">{{ course.name }}</div>
+                                    <small style="color: #5F6965;">{{ course.description|truncatewords:14 }}</small>
+                                </td>
+                                <td>{{ course.duration_years }} Year{{ course.duration_years|pluralize }}</td>
+                                <td>{{ course.subject_count }}</td>
+                                <td>{{ course.student_count }}</td>
+                                <td class="text-end">
+                                    <a href="{% url 'university_admin:course_edit' course.pk %}" class="btn btn-nu-outline btn-sm">Edit</a>
+                                </td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        {% else %}
+            <div class="p-4 text-center small" style="color: #5F6965;">No courses created yet.</div>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}
