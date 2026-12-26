@@ -27,6 +27,11 @@ class Command(BaseCommand):
             ("BCA503", "Web Application Design", 5),
             ("BCA504", "Software Engineering", 5),
             ("BCA505", "Computer Networks", 5),
+            ("BCA601", "Artificial Intelligence & Machine Learning", 6),
+            ("BCA602", "Cloud Computing & DevOps", 6),
+            ("BCA603", "Mobile Application Development", 6),
+            ("BCA604", "Information & Cyber Security", 6),
+            ("BCA605", "Major Project & Seminar", 6),
         ]
 
         subjects = {}
@@ -53,6 +58,17 @@ class Command(BaseCommand):
             ("FRI", "BCA504", time(9, 0), time(10, 0), "Room 202"),
             ("FRI", "BCA505", time(10, 15), time(11, 15), "Room 205"),
             ("SAT", "BCA501", time(9, 30), time(11, 0), "Project Lab"),
+            ("MON", "BCA601", time(9, 0), time(10, 0), "Lab 101"),
+            ("MON", "BCA602", time(10, 15), time(11, 15), "Room 204"),
+            ("TUE", "BCA603", time(9, 0), time(10, 0), "Lab 102"),
+            ("TUE", "BCA604", time(10, 15), time(11, 15), "Room 202"),
+            ("WED", "BCA602", time(9, 0), time(10, 0), "Lab 101"),
+            ("WED", "BCA605", time(10, 15), time(11, 15), "Project Lab"),
+            ("THU", "BCA601", time(9, 0), time(10, 0), "Room 201"),
+            ("THU", "BCA603", time(10, 15), time(11, 15), "Lab 102"),
+            ("FRI", "BCA604", time(9, 0), time(10, 0), "Room 202"),
+            ("FRI", "BCA605", time(10, 15), time(11, 15), "Project Lab"),
+            ("SAT", "BCA605", time(9, 30), time(11, 0), "Project Lab"),
         ]
 
         for day_code, subject_code, start_t, end_t, room in schedule_specs:

@@ -25,7 +25,9 @@ def fee_receipt_view(request):
     )
     has_demo_receipts = receipts.filter(is_demo=True).exists()
     admission_batch = get_admission_batch(student.enrolment_number)
-    fee_current_semester = BCA_TOTAL_SEMESTERS if fee_account is not None else None
+    fee_current_semester = (
+        (student.semester or BCA_TOTAL_SEMESTERS) if fee_account is not None else None
+    )
 
     return render(
         request,
@@ -62,7 +64,7 @@ def fee_receipt_detail_view(request, receipt_id):
             "active_page": "fee_receipt",
             "receipt": receipt,
             "admission_batch": admission_batch,
-            "fee_current_semester": BCA_TOTAL_SEMESTERS,
+            "fee_current_semester": student.semester or BCA_TOTAL_SEMESTERS,
         },
     )
 
@@ -84,7 +86,7 @@ def fee_receipt_download_view(request, receipt_id):
             "student": student,
             "receipt": receipt,
             "admission_batch": admission_batch,
-            "fee_current_semester": BCA_TOTAL_SEMESTERS,
+            "fee_current_semester": student.semester or BCA_TOTAL_SEMESTERS,
         },
     )
     safe_number = "".join(
@@ -119,7 +121,9 @@ def payable_fee_view(request):
         course_fee_total = fee_account.course_fee_total
 
     admission_batch = get_admission_batch(student.enrolment_number)
-    fee_current_semester = BCA_TOTAL_SEMESTERS if fee_account is not None else None
+    fee_current_semester = (
+        (student.semester or BCA_TOTAL_SEMESTERS) if fee_account is not None else None
+    )
 
     return render(
         request,

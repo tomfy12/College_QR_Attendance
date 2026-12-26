@@ -28,10 +28,8 @@
                 <div class="small fw-bold text-uppercase" style="color: #B69A62; letter-spacing: 0.1em;">
                     Noble University
                 </div>
-                <h4 class="mb-0 brand-title">Student Fee Payment Receipt</h4>
-                <small style="color: #5F6965;">
-                    {% if receipt.is_demo %}Simulated Demonstration Record{% else %}Official Accounts Department Record{% endif %}
-                </small>
+                <h4 class="mb-0 brand-title">Student Fee Receipt</h4>
+                <small style="color: #5F6965;">Accounts &amp; Finance Office</small>
             </div>
         </div>
         <div class="text-md-end">
@@ -46,15 +44,6 @@
             {% endif %}
         </div>
     </div>
-
-    {% if receipt.is_demo %}
-        <div class="demo-receipt-warning mb-4" role="note">
-            <div class="fw-bold text-uppercase small mb-1">DEMO – NOT VALID AS PROOF OF PAYMENT</div>
-            <div class="small mb-0">
-                This is a simulated demonstration receipt generated for academic project display and cannot be used as genuine proof of payment.
-            </div>
-        </div>
-    {% endif %}
 
     {% if receipt.is_reversed %}
         <div class="alert alert-danger mb-4" role="alert">
@@ -74,7 +63,7 @@
                     <strong>Admission Batch:</strong>
                     {% if admission_batch %}{{ admission_batch }} Batch{% else %}—{% endif %}
                 </div>
-                <div class="small mb-1"><strong>Course Name:</strong> {{ receipt.fee.course.name }}</div>
+                <div class="small mb-1"><strong>Course:</strong> {{ receipt.fee.course.name }}</div>
                 <div class="small mb-0"><strong>Current Semester:</strong> Semester {{ fee_current_semester }}</div>
             </div>
         </div>
@@ -86,7 +75,7 @@
                 <div class="small mb-1"><strong>Payment Date:</strong> {{ receipt.payment_date|date:"d F Y" }}</div>
                 <div class="small mb-1"><strong>Payment Method:</strong> {{ receipt.get_payment_method_display }}</div>
                 <div class="small mb-1">
-                    <strong>{% if receipt.is_demo %}Demo Transaction Reference:{% else %}Transaction Reference:{% endif %}</strong>
+                    <strong>Transaction Reference:</strong>
                     {{ receipt.transaction_reference|default:"—" }}
                 </div>
                 <div class="small mb-0"><strong>Payment Status:</strong> {{ receipt.get_payment_status_display|upper }}</div>
@@ -94,7 +83,7 @@
         </div>
     </div>
 
-    <div class="table-responsive mb-3">
+    <div class="table-responsive mb-4">
         <table class="table nu-table align-middle mb-0">
             <thead>
                 <tr>
@@ -119,13 +108,13 @@
         </table>
     </div>
 
-    <div class="d-flex flex-wrap justify-content-between align-items-center small pt-3 border-top" style="border-color: #E5E8E3 !important; color: #5F6965;">
-        <span>Noble University Student Portal</span>
-        <span>
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 pt-3 border-top" style="border-color: #E5E8E3 !important;">
+        <span class="small" style="color: #5F6965;">Noble University Student Portal</span>
+        <span class="receipt-meta-note">
             {% if receipt.is_demo %}
-                DEMO – NOT VALID AS PROOF OF PAYMENT
+                Simulated demonstration receipt — not valid as genuine proof of payment.
             {% else %}
-                Verified University Fee Receipt
+                Official university fee receipt.
             {% endif %}
         </span>
     </div>

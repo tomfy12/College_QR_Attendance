@@ -414,13 +414,13 @@ class FeeManagementBackendTests(TestCase):
 
     def test_batch_wise_demo_seeding_idempotency_and_balances(self):
         batches = [
-            ("240430911", 2024, 6, "₹1,05,000", "₹20,000"),
-            ("250430911", 2025, 5, "₹85,000", "₹40,000"),
-            ("260430911", 2026, 3, "₹45,000", "₹80,000"),
-            ("270430911", 2027, 1, "₹5,000", "₹1,20,000"),
+            ("240430911", 2024, 6, 6, "₹1,05,000", "₹20,000"),
+            ("250430911", 2025, 5, 5, "₹85,000", "₹40,000"),
+            ("260430911", 2026, 3, 3, "₹45,000", "₹80,000"),
+            ("270430911", 2027, 1, 1, "₹5,000", "₹1,20,000"),
         ]
         created_students = []
-        for enrol, _, _, _, _ in batches:
+        for enrol, _, sem, _, _, _ in batches:
             user = User.objects.create_user(
                 username=enrol,
                 email=f"{enrol}@example.com",
@@ -431,7 +431,7 @@ class FeeManagementBackendTests(TestCase):
                 enrolment_number=enrol,
                 full_name=f"Batch {enrol[:2]} Student",
                 course=self.bca,
-                semester=5,
+                semester=sem,
             )
             create_fee_account_for_student(st)
             created_students.append((st, enrol))
@@ -510,20 +510,23 @@ class FeeManagementBackendTests(TestCase):
         self.assertEqual(len(rec_nums), len(set(rec_nums)))
         self.assertEqual(len(tx_refs), len(set(tx_refs)))
 
-        # Verify each batch's receipt count, dates, UI display (Semester 6), and totals
+        # Verify each batch's receipt count, dates, current semester, and totals
         for st, enrol in created_students:
             st.refresh_from_db()
-            self.assertEqual(st.semester, 5)  # DB operational semester stays 5
             batch_cfg = [b for b in batches if b[0] == enrol][0]
-            _, batch_year, expected_count, expected_paid, expected_rem = batch_cfg
+            _, batch_year, expected_sem, expected_count, expected_paid, expected_rem = batch_cfg
+            self.assertEqual(st.semester, expected_sem)
 
             self.assertEqual(st.fee_account.receipts.filter(is_demo=True).count(), expected_count)
             self.client.force_login(st.user)
 
             list_res = self.client.get(reverse("fees:fee_receipt"), HTTP_HOST="localhost")
             self.assertEqual(list_res.status_code, 200)
-            self.assertContains(list_res, "Semester 6")
+            self.assertEqual(list_res.context["fee_current_semester"], expected_sem)
+            self.assertContains(list_res, f"Semester {expected_sem}")
             self.assertContains(list_res, f"{batch_year} Batch")
+            self.assertNotContains(list_res, "DEMO – NOT VALID AS PROOF OF PAYMENT")
+            self.assertNotContains(list_res, "demo-receipt-warning")
             self.assertNotContains(
                 list_res,
                 "Simulated demonstration receipts are displayed below for portal review",
@@ -533,8 +536,11 @@ class FeeManagementBackendTests(TestCase):
 
             payable_res = self.client.get(reverse("fees:payable_fee"), HTTP_HOST="localhost")
             self.assertEqual(payable_res.status_code, 200)
+            self.assertEqual(payable_res.context["fee_current_semester"], expected_sem)
+            self.assertContains(payable_res, f"Current Semester: Semester {expected_sem}")
             self.assertContains(payable_res, "Semester 6")
             self.assertNotContains(payable_res, "DEMO – NOT VALID AS PROOF OF PAYMENT")
+            self.assertNotContains(payable_res, "demo-receipt-warning")
             self.assertContains(payable_res, "₹1,20,000")
             self.assertContains(payable_res, "₹5,000")
             self.assertContains(payable_res, "₹1,25,000")
@@ -611,11 +617,16 @@ class FeeManagementBackendTests(TestCase):
             HTTP_HOST="localhost",
         )
         self.assertEqual(detail_res.status_code, 200)
-        self.assertContains(detail_res, "DEMO – NOT VALID AS PROOF OF PAYMENT")
+        self.assertNotContains(detail_res, "DEMO – NOT VALID AS PROOF OF PAYMENT")
+        self.assertNotContains(detail_res, "demo-receipt-warning")
+        self.assertContains(
+            detail_res,
+            "Simulated demonstration receipt — not valid as genuine proof of payment.",
+        )
         self.assertContains(detail_res, sample_demo.receipt_number)
         self.assertContains(detail_res, sample_demo.transaction_reference)
         self.assertContains(detail_res, "UPI")
-        self.assertContains(detail_res, "Semester 6")
+        self.assertContains(detail_res, "Semester 5")
 
         download_res = self.client.get(
             reverse("fees:receipt_download", args=[sample_demo.pk]),
@@ -623,7 +634,11 @@ class FeeManagementBackendTests(TestCase):
         )
         self.assertEqual(download_res.status_code, 200)
         self.assertIn("attachment;", download_res.get("Content-Disposition", ""))
-        self.assertContains(download_res, "DEMO – NOT VALID AS PROOF OF PAYMENT")
+        self.assertNotContains(download_res, "DEMO – NOT VALID AS PROOF OF PAYMENT")
+        self.assertContains(
+            download_res,
+            "Simulated demonstration receipt — not valid as genuine proof of payment.",
+        )
         self.assertContains(download_res, sample_demo.receipt_number)
 
         # Cross-student receipt access must return 404
@@ -660,6 +675,8 @@ class FeeManagementBackendTests(TestCase):
             HTTP_HOST="localhost",
         )
         self.assertEqual(genuine_detail.status_code, 200)
+        self.assertContains(genuine_detail, "Official university fee receipt.")
+        self.assertNotContains(genuine_detail, "not valid as genuine proof of payment")
         self.assertNotContains(genuine_detail, "DEMO – NOT VALID AS PROOF OF PAYMENT")
 
         # Unassigned student sees clear message without errors
