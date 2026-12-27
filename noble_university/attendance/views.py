@@ -4,7 +4,6 @@ import json
 import logging
 from datetime import date, timedelta
 from functools import wraps
-from urllib.parse import urlencode
 
 from django.conf import settings
 from django.contrib import messages

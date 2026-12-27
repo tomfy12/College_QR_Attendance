@@ -818,10 +818,6 @@ html.intro-seen #portal-selection {
 }
 
 @media (max-width: 575.98px) {
-    .auth-card {
-        padding: 1.5rem !important;
-    }
-
     .calendar-cell {
         height: 52px;
         padding: 0.25rem 0.1rem;

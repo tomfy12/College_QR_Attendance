@@ -15,7 +15,7 @@ from django.utils import timezone
 
 from academics.models import Course, Subject
 from accounts.models import Student
-from fees.models import Fee, FeeReceipt, create_fee_account_for_student, record_fee_payment
+from fees.models import FeeReceipt, create_fee_account_for_student, record_fee_payment
 
 from .models import Attendance, QRSession
 from .qr_utils import (

@@ -11,7 +11,7 @@ from academics.models import Course, Subject, Timetable
 from accounts.models import Student
 from attendance.models import Attendance, QRSession
 from attendance.qr_utils import generate_session_token, hash_qr_token
-from fees.models import Fee, FeeReceipt, create_fee_account_for_student, record_fee_payment
+from fees.models import FeeReceipt, create_fee_account_for_student, record_fee_payment
 
 from .views import _can_deactivate_user
 

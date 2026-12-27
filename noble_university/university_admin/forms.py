@@ -64,11 +64,12 @@ class AdminStudentForm(forms.Form):
 
     def clean_enrolment_number(self):
         enrol = self.cleaned_data["enrolment_number"].strip().upper()
-        student_qs = Student.objects.filter(enrolment_number__iexact=enrol)
-        user_qs = User.objects.filter(username__iexact=enrol)
-        if self.student is not None:
-            student_qs = student_qs.exclude(pk=self.student.pk)
-            user_qs = user_qs.exclude(pk=self.student.user_id)
+        student_qs = Student.objects.filter(enrolment_number__iexact=enrol).exclude(
+            pk=self.student.pk
+        )
+        user_qs = User.objects.filter(username__iexact=enrol).exclude(
+            pk=self.student.user_id
+        )
         if student_qs.exists() or user_qs.exists():
             raise forms.ValidationError("This enrolment number is already in use.")
         return enrol
@@ -78,9 +79,9 @@ class AdminStudentForm(forms.Form):
 
     def clean_email(self):
         email = self.cleaned_data["email"].strip().lower()
-        user_qs = User.objects.filter(email__iexact=email)
-        if self.student is not None:
-            user_qs = user_qs.exclude(pk=self.student.user_id)
+        user_qs = User.objects.filter(email__iexact=email).exclude(
+            pk=self.student.user_id
+        )
         if user_qs.exists():
             raise forms.ValidationError("This email address is already registered.")
         return email
@@ -89,8 +90,6 @@ class AdminStudentForm(forms.Form):
         password = self.cleaned_data.get("password") or ""
         if password:
             validate_password(password)
-        elif self.student is None:
-            raise forms.ValidationError("Password is required for a new student account.")
         return password
 
 
