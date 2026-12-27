@@ -1,25 +1,37 @@
 import calendar
 import hmac
 import json
+import logging
 from datetime import date, timedelta
 from functools import wraps
+from urllib.parse import urlencode
 
+from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth import authenticate, login, logout
+from django.contrib.auth.models import User
 from django.core.cache import cache
+from django.core.exceptions import PermissionDenied
 from django.db import IntegrityError, transaction
 from django.db.models import Q
-from django.http import JsonResponse
+from django.http import Http404, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.utils import timezone
+from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.cache import never_cache
-from django.views.decorators.http import require_POST
+from django.views.decorators.http import (
+    require_POST,
+    require_http_methods,
+    require_safe,
+)
 
 from academics.models import Course, Subject
-from accounts.models import Student
+from accounts.models import BATCH_RULES, Student
 from accounts.views import student_login_required
-from config.middleware import ensure_portal_csrf_cookie
+from config.middleware import ensure_portal_csrf_cookie, get_portal_cookie_user
 
+from .forms import FacultyStudentRegistrationForm
 from .models import Attendance, QRSession
 from .qr_utils import (
     generate_qr_base64,
@@ -29,17 +41,100 @@ from .qr_utils import (
     normalize_session_code,
 )
 
+logger = logging.getLogger(__name__)
+
 MAX_FAILED_ATTEMPTS = 5
 ATTEMPT_LOCK_SECONDS = 300
+
+
+def _is_authorized_superuser(user):
+    """Verify user is an active staff superuser without a Student profile."""
+    return (
+        bool(user)
+        and user.is_authenticated
+        and user.is_active
+        and user.is_staff
+        and user.is_superuser
+        and not hasattr(user, "student_profile")
+    )
+
+
+def _is_authorized_faculty(user):
+    """Require active non-student staff status; superusers require explicit faculty role/permission."""
+    if not user or not user.is_authenticated or not user.is_active or not user.is_staff:
+        return False
+    if hasattr(user, "student_profile"):
+        return False
+    if user.is_superuser:
+        return (
+            user.groups.filter(name="Faculty").exists()
+            or user.user_permissions.filter(
+                content_type__app_label__in=("attendance", "accounts"),
+                codename__in=("add_qrsession", "add_student"),
+            ).exists()
+            or user.groups.filter(
+                permissions__content_type__app_label__in=("attendance", "accounts"),
+                permissions__codename__in=("add_qrsession", "add_student"),
+            ).exists()
+        )
+    return True
+
+
+def _has_faculty_student_registration_permission(user):
+    """Require authorized faculty status plus explicit accounts.add_student assignment (no superuser bypass)."""
+    if not _is_authorized_faculty(user):
+        return False
+    return (
+        user.user_permissions.filter(
+            content_type__app_label="accounts", codename="add_student"
+        ).exists()
+        or user.groups.filter(
+            permissions__content_type__app_label="accounts",
+            permissions__codename="add_student",
+        ).exists()
+    )
 
 
 def faculty_required(view_func):
     @never_cache
     @wraps(view_func)
     def wrapper(request, *args, **kwargs):
-        if not request.user.is_authenticated or not request.user.is_staff:
-            return redirect("attendance:faculty_login")
-        return view_func(request, *args, **kwargs)
+        if _is_authorized_faculty(request.user):
+            return view_func(request, *args, **kwargs)
+        if request.user.is_authenticated:
+            if not request.user.is_active:
+                logout(request)
+                return redirect("attendance:faculty_login")
+            raise PermissionDenied(
+                "You are not authorized to access the Faculty Portal."
+            )
+        if get_portal_cookie_user(request, settings.SESSION_COOKIE_NAME) is not None:
+            raise PermissionDenied(
+                "Students are not authorized to access the Faculty Portal."
+            )
+        return redirect("attendance:faculty_login")
+
+    return wrapper
+
+
+def faculty_student_registration_required(view_func):
+    @never_cache
+    @wraps(view_func)
+    def wrapper(request, *args, **kwargs):
+        if request.user.is_authenticated:
+            if not request.user.is_active:
+                logout(request)
+                return redirect("attendance:faculty_login")
+            if _has_faculty_student_registration_permission(request.user):
+                return view_func(request, *args, **kwargs)
+            raise PermissionDenied(
+                "Explicit faculty student-registration permission is required."
+            )
+        if get_portal_cookie_user(request, settings.SESSION_COOKIE_NAME) is not None:
+            raise PermissionDenied(
+                "Students are not authorized to access faculty student registration."
+            )
+        return redirect("attendance:faculty_login")
 
     return wrapper
 
@@ -218,6 +313,7 @@ def _attendance_response(request, status_type, message, http_status):
 
 
 @student_login_required
+@require_safe
 def attendance_home(request):
     student = request.user.student_profile
     today = timezone.localdate()
@@ -397,22 +493,68 @@ def scan_qr_attendance(request):
     return _attendance_response(request, status_type, message, http_status)
 
 
+def _safe_next_url(request):
+    candidate = (request.POST.get("next") or request.GET.get("next") or "").strip()
+    if candidate and url_has_allowed_host_and_scheme(
+        candidate,
+        allowed_hosts={request.get_host()},
+        require_https=request.is_secure(),
+    ):
+        return candidate
+    return ""
+
+
+def _post_login_redirect_for_staff(request, user):
+    next_url = _safe_next_url(request)
+    if _is_authorized_superuser(user):
+        if next_url and (
+            next_url.startswith("/admin/") or next_url.startswith("/university-admin/")
+        ):
+            return next_url
+        if next_url and next_url.startswith("/attendance/faculty/") and _is_authorized_faculty(user):
+            return next_url
+        return reverse("university_admin:dashboard")
+
+    if next_url and next_url.startswith("/attendance/faculty/"):
+        if (
+            next_url.startswith("/attendance/faculty/register-student/")
+            and not _has_faculty_student_registration_permission(user)
+        ):
+            return reverse("attendance:faculty_dashboard")
+        return next_url
+    return reverse("attendance:faculty_dashboard")
+
+
 @never_cache
 @ensure_portal_csrf_cookie
+@require_http_methods(["GET", "POST"])
 def faculty_login_view(request):
-    if request.user.is_authenticated and request.user.is_staff:
-        return redirect("attendance:faculty_dashboard")
+    if _is_authorized_superuser(request.user) or _is_authorized_faculty(request.user):
+        return redirect(_post_login_redirect_for_staff(request, request.user))
 
     if request.method == "POST":
-        username = request.POST.get("username", "").strip()
+        identifier = request.POST.get("username", "").strip()
         password = request.POST.get("password", "")
-        user = authenticate(request, username=username, password=password)
-        if user is not None and user.is_staff:
+        user = authenticate(request, username=identifier, password=password)
+        if user is None and "@" in identifier:
+            candidates = list(
+                User.objects.filter(
+                    email__iexact=identifier, is_active=True, is_staff=True
+                )[:2]
+            )
+            if len(candidates) == 1 and not hasattr(candidates[0], "student_profile"):
+                user = authenticate(
+                    request, username=candidates[0].username, password=password
+                )
+
+        if user is not None and (
+            _is_authorized_superuser(user) or _is_authorized_faculty(user)
+        ):
             login(request, user)
-            return redirect("attendance:faculty_dashboard")
+            return redirect(_post_login_redirect_for_staff(request, user))
         messages.error(request, "Invalid faculty/admin credentials.")
 
-    return render(request, "faculty_login.html")
+    return render(request, "faculty_login.html", {"next": _safe_next_url(request)})
 
 
 @require_POST
@@ -499,6 +641,7 @@ def _close_session_and_mark_absentees(session_id, user):
 
 
 @faculty_required
+@require_http_methods(["GET", "POST"])
 def faculty_dashboard(request):
     courses, semesters_by_course, all_semesters = _get_available_course_semesters()
 
@@ -506,9 +649,11 @@ def faculty_dashboard(request):
         action = request.POST.get("action", "create")
 
         if action == "close":
-            session_id = request.POST.get("session_id")
+            session_id = request.POST.get("session_id", "").strip()
+            if not session_id.isdigit():
+                raise Http404("Attendance session not found.")
             session_to_close, absent_count, closed_now = (
-                _close_session_and_mark_absentees(session_id, request.user)
+                _close_session_and_mark_absentees(int(session_id), request.user)
             )
             request.session.pop(f"qr_preview_{session_to_close.id}", None)
             request.session.pop(f"qr_code_text_{session_to_close.id}", None)
@@ -590,24 +735,19 @@ def faculty_dashboard(request):
         )
         return redirect(f"{request.path}?session={new_session.id}")
 
-    recent_sessions = QRSession.objects.select_related(
+    own_sessions = QRSession.objects.filter(created_by=request.user).select_related(
         "course", "subject", "subject__course", "created_by"
-    )[:10]
+    )
+    recent_sessions = own_sessions[:10]
 
     selected_session = None
-    session_param = request.GET.get("session")
-    if session_param:
-        selected_session = (
-            QRSession.objects.select_related("course", "subject", "subject__course")
-            .filter(id=session_param)
-            .first()
-        )
+    session_param = (request.GET.get("session") or "").strip()
+    if session_param.isdigit():
+        selected_session = own_sessions.filter(id=int(session_param)).first()
     if selected_session is None:
-        selected_session = (
-            QRSession.objects.filter(is_active=True, expires_at__gt=timezone.now())
-            .select_related("course", "subject", "subject__course")
-            .first()
-        )
+        selected_session = own_sessions.filter(
+            is_active=True, expires_at__gt=timezone.now()
+        ).first()
     if selected_session is None:
         selected_session = recent_sessions.first()
 
@@ -637,5 +777,93 @@ def faculty_dashboard(request):
         "session_code_display": session_code_display,
         "attendees": attendees,
         "recent_sessions": recent_sessions,
+        "can_register_students": _has_faculty_student_registration_permission(
+            request.user
+        ),
     }
     return render(request, "faculty_dashboard.html", context)
+
+
+@faculty_student_registration_required
+@ensure_portal_csrf_cookie
+@require_http_methods(["GET", "POST"])
+def faculty_register_student_view(request):
+    form = FacultyStudentRegistrationForm(
+        request.POST or None, faculty_user=request.user
+    )
+    if request.method == "POST" and form.is_valid():
+        enrol = form.cleaned_data["enrolment_number"]
+        email = form.cleaned_data["email"]
+        full_name = form.cleaned_data["full_name"]
+        course = form.cleaned_data["course"]
+        batch = form.cleaned_data["batch"]
+        semester = form.cleaned_data["semester"]
+        student_password = form.cleaned_data["student_password"]
+
+        try:
+            with transaction.atomic():
+                if (
+                    Student.objects.filter(enrolment_number__iexact=enrol).exists()
+                    or User.objects.filter(username__iexact=enrol).exists()
+                ):
+                    form.add_error(
+                        "enrolment_number",
+                        "This enrolment number is already registered.",
+                    )
+                elif User.objects.filter(email__iexact=email).exists():
+                    form.add_error(
+                        "email",
+                        "This email address is already registered.",
+                    )
+                else:
+                    student_user = User.objects.create_user(
+                        username=enrol,
+                        email=email,
+                        password=student_password,
+                        first_name=full_name[:150],
+                        is_staff=False,
+                        is_superuser=False,
+                        is_active=True,
+                    )
+                    student = Student.objects.create(
+                        user=student_user,
+                        enrolment_number=enrol,
+                        full_name=full_name,
+                        course=course,
+                        semester=semester,
+                    )
+                    logger.info(
+                        "Faculty %s registered student %s (course=%s, batch=%s, semester=%s)",
+                        request.user.username,
+                        student.enrolment_number,
+                        course.code,
+                        batch,
+                        semester,
+                    )
+                    messages.success(
+                        request,
+                        f"Student {student.full_name} ({student.enrolment_number}) registered successfully.",
+                    )
+                    return redirect("attendance:faculty_register_student")
+        except IntegrityError:
+            form.add_error(
+                None,
+                "Duplicate submission detected: this enrolment number or email is already registered.",
+            )
+
+    batch_summary = [
+        {
+            "prefix": prefix,
+            "batch_year": rule["batch_year"],
+            "label": rule["label"],
+        }
+        for prefix, rule in sorted(BATCH_RULES.items())
+    ]
+    return render(
+        request,
+        "faculty_register_student.html",
+        {
+            "form": form,
+            "batch_summary": batch_summary,
+        },
+    )

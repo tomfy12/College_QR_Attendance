@@ -1,0 +1,73 @@
+{% extends "admin/base.html" %}
+{% load i18n static %}
+
+{% block title %}{% if subtitle %}{{ subtitle }} | {% endif %}{{ title }} | Noble University Admin{% endblock %}
+
+{% block dark-mode-vars %}{% endblock %}
+
+{% block responsive %}
+{{ block.super }}
+<link rel="stylesheet" href="{% static 'css/admin_theme.css' %}">
+{% endblock %}
+
+{% block branding %}
+<a href="{% url 'admin:index' %}" class="nu-admin-brand-link">
+    <span class="nu-admin-logo-badge">
+        <img src="{% static 'images/Noble-University-Only-Logo.png' %}" alt="Noble University Logo">
+    </span>
+    <span>
+        <span class="nu-admin-brand-title">Noble University</span>
+        <span class="nu-admin-brand-sub">Technical Administration Panel</span>
+    </span>
+</a>
+{% endblock %}
+
+{% block userlinks %}
+    <a href="{% url 'university_admin:dashboard' %}" class="nu-user-pill-accent">{% translate 'University Admin' %}</a>
+    {% if site_url %}
+        <a href="{{ site_url }}">{% translate 'View site' %}</a>
+    {% endif %}
+    {% if user.has_usable_password %}
+        <a href="{% url 'admin:password_change' %}">{% translate 'Change password' %}</a>
+    {% endif %}
+    <form id="logout-form" method="post" action="{% url 'admin:logout' %}">
+        {% csrf_token %}
+        <button type="submit">{% translate 'Log out' %}</button>
+    </form>
+{% endblock %}
+
+{% block nav-global %}
+{% if has_permission %}
+<div class="nu-admin-mobile-nav-wrap">
+    <button type="button" class="nu-admin-mobile-toggle" id="nu-admin-mobile-nav-btn" aria-expanded="false" aria-controls="nu-admin-mobile-nav-links">
+        <span>Admin Navigation</span>
+        <span>Menu</span>
+    </button>
+    <div class="nu-admin-mobile-links" id="nu-admin-mobile-nav-links">
+        <a href="{% url 'admin:index' %}">Dashboard</a>
+        <a href="{% url 'admin:app_list' app_label='academics' %}">Academics</a>
+        <a href="{% url 'admin:app_list' app_label='accounts' %}">Accounts</a>
+        <a href="{% url 'admin:app_list' app_label='attendance' %}">Attendance</a>
+        <a href="{% url 'admin:app_list' app_label='fees' %}">Fees</a>
+        <a href="{% url 'admin:app_list' app_label='auth' %}">Auth</a>
+        <a href="{% url 'university_admin:dashboard' %}">University Admin</a>
+    </div>
+</div>
+{% endif %}
+{% endblock %}
+
+{% block extrabody %}
+{{ block.super }}
+<script>
+(function () {
+    const btn = document.getElementById("nu-admin-mobile-nav-btn");
+    const links = document.getElementById("nu-admin-mobile-nav-links");
+    if (btn && links) {
+        btn.addEventListener("click", function () {
+            const isOpen = links.classList.toggle("open");
+            btn.setAttribute("aria-expanded", isOpen ? "true" : "false");
+        });
+    }
+})();
+</script>
+{% endblock %}

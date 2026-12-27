@@ -50,18 +50,17 @@ class AdminStudentForm(forms.Form):
     )
 
     def __init__(self, *args, student=None, **kwargs):
+        if student is None:
+            raise ValueError("AdminStudentForm can only edit an existing student.")
         self.student = student
         super().__init__(*args, **kwargs)
-        if student is not None:
-            self.fields["enrolment_number"].initial = student.enrolment_number
-            self.fields["full_name"].initial = student.full_name
-            self.fields["email"].initial = student.user.email
-            self.fields["course"].initial = student.course
-            self.fields["semester"].initial = student.semester
-            self.fields["is_active"].initial = student.user.is_active
-            self.fields["password"].help_text = "Leave blank to keep existing password."
-        else:
-            self.fields["password"].required = True
+        self.fields["enrolment_number"].initial = student.enrolment_number
+        self.fields["full_name"].initial = student.full_name
+        self.fields["email"].initial = student.user.email
+        self.fields["course"].initial = student.course
+        self.fields["semester"].initial = student.semester
+        self.fields["is_active"].initial = student.user.is_active
+        self.fields["password"].help_text = "Leave blank to keep existing password."
 
     def clean_enrolment_number(self):
         enrol = self.cleaned_data["enrolment_number"].strip().upper()
@@ -129,6 +128,13 @@ class AdminFacultyForm(forms.Form):
         initial=True,
         widget=forms.CheckboxInput(attrs={"class": "form-check-input"}),
     )
+    can_register_students = forms.BooleanField(
+        label="Allow Faculty Student Registration",
+        required=False,
+        initial=False,
+        help_text="Grants explicit permission to register new students from the Faculty Portal.",
+        widget=forms.CheckboxInput(attrs={"class": "form-check-input"}),
+    )
 
     def __init__(self, *args, faculty_user=None, **kwargs):
         self.faculty_user = faculty_user
@@ -139,6 +145,11 @@ class AdminFacultyForm(forms.Form):
             self.fields["last_name"].initial = faculty_user.last_name
             self.fields["email"].initial = faculty_user.email
             self.fields["is_active"].initial = faculty_user.is_active
+            self.fields["can_register_students"].initial = (
+                faculty_user.user_permissions.filter(
+                    content_type__app_label="accounts", codename="add_student"
+                ).exists()
+            )
             self.fields["password"].help_text = "Leave blank to keep existing password."
         else:
             self.fields["password"].required = True

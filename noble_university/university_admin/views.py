@@ -1,9 +1,12 @@
 from datetime import date
 from decimal import Decimal
 from functools import wraps
+from urllib.parse import urlencode
 
+from django.conf import settings
 from django.contrib import messages
-from django.contrib.auth.models import User
+from django.contrib.auth import logout
+from django.contrib.auth.models import Permission, User
 from django.core.exceptions import PermissionDenied
 from django.db import transaction
 from django.db.models import Count, Q, Sum
@@ -13,11 +16,16 @@ from django.template.loader import render_to_string
 from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.cache import never_cache
-from django.views.decorators.http import require_POST
+from django.views.decorators.http import (
+    require_POST,
+    require_http_methods,
+    require_safe,
+)
 
 from academics.models import Course, Subject, Timetable
 from accounts.models import BATCH_RULES, Student, sync_batch_semesters
 from attendance.models import Attendance, QRSession
+from config.middleware import get_portal_cookie_user
 from fees.models import Fee, FeeReceipt
 
 from .forms import (
@@ -34,9 +42,19 @@ def superuser_required(view_func):
     @wraps(view_func)
     def wrapper(request, *args, **kwargs):
         if not request.user.is_authenticated:
-            login_url = reverse("admin:login")
-            return redirect(f"{login_url}?next={request.get_full_path()}")
-        if not request.user.is_superuser:
+            if get_portal_cookie_user(request, settings.SESSION_COOKIE_NAME) is not None:
+                raise PermissionDenied("Administrator access is restricted to active superusers.")
+            login_url = reverse("attendance:faculty_login")
+            query = urlencode({"next": request.get_full_path()})
+            return redirect(f"{login_url}?{query}")
+        if (
+            not request.user.is_active
+            or not request.user.is_staff
+            or not request.user.is_superuser
+            or hasattr(request.user, "student_profile")
+        ):
+            if not request.user.is_active:
+                logout(request)
             raise PermissionDenied("Superuser permission is required.")
         return view_func(request, *args, **kwargs)
 
@@ -76,6 +94,7 @@ def _build_batch_summaries():
 
 
 @superuser_required
+@require_safe
 def dashboard_view(request):
     today = timezone.localdate()
     total_students = Student.objects.count()
@@ -140,6 +159,7 @@ def dashboard_view(request):
 
 
 @superuser_required
+@require_safe
 def student_list_view(request):
     query = request.GET.get("q", "").strip()
     batch_filter = request.GET.get("batch", "").strip()
@@ -190,6 +210,7 @@ def student_list_view(request):
 
 
 @superuser_required
+@require_safe
 def student_detail_view(request, student_id):
     student = get_object_or_404(
         Student.objects.select_related("user", "course"), pk=student_id
@@ -224,44 +245,7 @@ def student_detail_view(request, student_id):
 
 
 @superuser_required
-def student_add_view(request):
-    form = AdminStudentForm(request.POST or None)
-    if request.method == "POST" and form.is_valid():
-        with transaction.atomic():
-            user = User.objects.create_user(
-                username=form.cleaned_data["enrolment_number"],
-                email=form.cleaned_data["email"],
-                password=form.cleaned_data["password"],
-                first_name=form.cleaned_data["full_name"],
-                is_active=form.cleaned_data["is_active"],
-            )
-            student = Student.objects.create(
-                user=user,
-                enrolment_number=form.cleaned_data["enrolment_number"],
-                full_name=form.cleaned_data["full_name"],
-                course=form.cleaned_data["course"],
-                semester=form.cleaned_data["semester"],
-            )
-        messages.success(
-            request, f"Student {student.full_name} ({student.enrolment_number}) created."
-        )
-        return redirect("university_admin:student_detail", student_id=student.pk)
-
-    return render(
-        request,
-        "university_admin/form_page.html",
-        {
-            "active_section": "students",
-            "page_title": "Add New Student",
-            "page_subtitle": "Create student login account and profile",
-            "form": form,
-            "submit_label": "Create Student",
-            "cancel_url": reverse("university_admin:student_list"),
-        },
-    )
-
-
-@superuser_required
+@require_http_methods(["GET", "POST"])
 def student_edit_view(request, student_id):
     student = get_object_or_404(
         Student.objects.select_related("user", "course"), pk=student_id
@@ -336,6 +320,7 @@ def student_toggle_active_view(request, student_id):
 
 
 @superuser_required
+@require_safe
 def faculty_list_view(request):
     query = request.GET.get("q", "").strip()
     status_filter = request.GET.get("status", "").strip()
@@ -367,7 +352,20 @@ def faculty_list_view(request):
     )
 
 
+def _sync_faculty_student_reg_permission(faculty_user, allowed):
+    perm = Permission.objects.filter(
+        content_type__app_label="accounts", codename="add_student"
+    ).first()
+    if perm is None:
+        return
+    if allowed:
+        faculty_user.user_permissions.add(perm)
+    else:
+        faculty_user.user_permissions.remove(perm)
+
+
 @superuser_required
+@require_http_methods(["GET", "POST"])
 def faculty_add_view(request):
     form = AdminFacultyForm(request.POST or None)
     if request.method == "POST" and form.is_valid():
@@ -380,6 +378,9 @@ def faculty_add_view(request):
             is_staff=True,
             is_superuser=False,
             is_active=form.cleaned_data["is_active"],
+        )
+        _sync_faculty_student_reg_permission(
+            user, form.cleaned_data.get("can_register_students", False)
         )
         messages.success(request, f"Faculty account {user.username} created.")
         return redirect("university_admin:faculty_list")
@@ -399,6 +400,7 @@ def faculty_add_view(request):
 
 
 @superuser_required
+@require_http_methods(["GET", "POST"])
 def faculty_edit_view(request, user_id):
     faculty_user = get_object_or_404(
         User, pk=user_id, is_staff=True, is_superuser=False
@@ -413,6 +415,9 @@ def faculty_edit_view(request, user_id):
         if form.cleaned_data["password"]:
             faculty_user.set_password(form.cleaned_data["password"])
         faculty_user.save()
+        _sync_faculty_student_reg_permission(
+            faculty_user, form.cleaned_data.get("can_register_students", False)
+        )
         messages.success(request, f"Faculty account {faculty_user.username} updated.")
         return redirect("university_admin:faculty_list")
 
@@ -451,6 +456,7 @@ def faculty_toggle_active_view(request, user_id):
 
 
 @superuser_required
+@require_safe
 def course_list_view(request):
     courses = Course.objects.annotate(
         subject_count=Count("subjects", distinct=True),
@@ -464,6 +470,7 @@ def course_list_view(request):
 
 
 @superuser_required
+@require_http_methods(["GET", "POST"])
 def course_add_view(request):
     form = AdminCourseForm(request.POST or None)
     if request.method == "POST" and form.is_valid():
@@ -485,6 +492,7 @@ def course_add_view(request):
 
 
 @superuser_required
+@require_http_methods(["GET", "POST"])
 def course_edit_view(request, course_id):
     course = get_object_or_404(Course, pk=course_id)
     form = AdminCourseForm(request.POST or None, instance=course)
@@ -507,6 +515,7 @@ def course_edit_view(request, course_id):
 
 
 @superuser_required
+@require_safe
 def batch_list_view(request):
     batch_summaries, unassigned_count = _build_batch_summaries()
     semester_subject_counts = {
@@ -541,6 +550,7 @@ def batch_sync_view(request):
 
 
 @superuser_required
+@require_safe
 def subject_list_view(request):
     course_filter = request.GET.get("course", "").strip()
     sem_filter = request.GET.get("semester", "").strip()
@@ -572,6 +582,7 @@ def subject_list_view(request):
 
 
 @superuser_required
+@require_http_methods(["GET", "POST"])
 def subject_add_view(request):
     form = AdminSubjectForm(request.POST or None)
     if request.method == "POST" and form.is_valid():
@@ -593,6 +604,7 @@ def subject_add_view(request):
 
 
 @superuser_required
+@require_http_methods(["GET", "POST"])
 def subject_edit_view(request, subject_id):
     subject = get_object_or_404(Subject, pk=subject_id)
     form = AdminSubjectForm(request.POST or None, instance=subject)
@@ -615,6 +627,7 @@ def subject_edit_view(request, subject_id):
 
 
 @superuser_required
+@require_safe
 def timetable_list_view(request):
     course_filter = request.GET.get("course", "").strip()
     sem_filter = request.GET.get("semester", "").strip()
@@ -654,6 +667,7 @@ def timetable_list_view(request):
 
 
 @superuser_required
+@require_http_methods(["GET", "POST"])
 def timetable_add_view(request):
     form = AdminTimetableForm(request.POST or None)
     if request.method == "POST" and form.is_valid():
@@ -678,6 +692,7 @@ def timetable_add_view(request):
 
 
 @superuser_required
+@require_http_methods(["GET", "POST"])
 def timetable_edit_view(request, slot_id):
     slot = get_object_or_404(Timetable, pk=slot_id)
     form = AdminTimetableForm(request.POST or None, instance=slot)
@@ -715,6 +730,7 @@ def timetable_delete_view(request, slot_id):
 
 
 @superuser_required
+@require_safe
 def attendance_list_view(request):
     query = request.GET.get("q", "").strip()
     batch_filter = request.GET.get("batch", "").strip()
@@ -771,6 +787,7 @@ def attendance_list_view(request):
 
 
 @superuser_required
+@require_safe
 def qr_session_list_view(request):
     sem_filter = request.GET.get("semester", "").strip()
     state_filter = request.GET.get("state", "").strip()
@@ -809,6 +826,7 @@ def qr_session_list_view(request):
 
 
 @superuser_required
+@require_safe
 def qr_session_detail_view(request, session_id):
     session_obj = get_object_or_404(
         QRSession.objects.select_related(
@@ -838,6 +856,7 @@ def qr_session_detail_view(request, session_id):
 
 
 @superuser_required
+@require_safe
 def fee_list_view(request):
     query = request.GET.get("q", "").strip()
     batch_filter = request.GET.get("batch", "").strip()
@@ -883,6 +902,7 @@ def fee_list_view(request):
 
 
 @superuser_required
+@require_safe
 def fee_detail_view(request, fee_id):
     fee_account = get_object_or_404(
         Fee.objects.select_related("student", "course"), pk=fee_id
@@ -905,6 +925,7 @@ def fee_detail_view(request, fee_id):
 
 
 @superuser_required
+@require_safe
 def receipt_list_view(request):
     query = request.GET.get("q", "").strip()
     component_filter = request.GET.get("component", "").strip()
@@ -945,6 +966,7 @@ def receipt_list_view(request):
 
 
 @superuser_required
+@require_safe
 def receipt_detail_view(request, receipt_id):
     receipt = get_object_or_404(
         FeeReceipt.objects.select_related(
@@ -967,6 +989,7 @@ def receipt_detail_view(request, receipt_id):
 
 
 @superuser_required
+@require_safe
 def receipt_download_view(request, receipt_id):
     receipt = get_object_or_404(
         FeeReceipt.objects.select_related(
@@ -1000,6 +1023,7 @@ def receipt_download_view(request, receipt_id):
 
 
 @superuser_required
+@require_safe
 def account_list_view(request):
     query = request.GET.get("q", "").strip()
     role_filter = request.GET.get("role", "").strip()

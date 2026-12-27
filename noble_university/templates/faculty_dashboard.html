@@ -18,11 +18,18 @@
                     <small style="color: rgba(255, 255, 255, 0.75);">Faculty QR Attendance Console</small>
                 </div>
             </div>
-            <div class="d-flex align-items-center gap-2">
+            <div class="d-flex flex-wrap align-items-center gap-2">
                 <span class="badge rounded-pill px-3 py-2" style="background-color: rgba(255, 255, 255, 0.14); border: 1px solid rgba(182, 154, 98, 0.5);">
                     Staff: {{ request.user.username }}
                 </span>
-                <a href="/admin/" class="btn btn-outline-light btn-sm">Admin</a>
+                {% if can_register_students %}
+                    <a href="{% url 'attendance:faculty_register_student' %}" class="btn btn-sm fw-semibold" style="background-color: #B69A62; color: #FFFFFF; border: none;">
+                        Register New Student
+                    </a>
+                {% endif %}
+                {% if request.user.is_superuser %}
+                    <a href="/admin/" class="btn btn-outline-light btn-sm">Admin</a>
+                {% endif %}
                 <form method="post" action="{% url 'attendance:faculty_logout' %}" class="mb-0">
                     {% csrf_token %}
                     <button type="submit" class="btn btn-light btn-sm fw-semibold" style="color: #174A3B;">Logout</button>
@@ -96,7 +103,9 @@
                                 <p class="small mb-3" style="color: #5F6965;">
                                     No active courses or semesters found yet. Configure courses and subjects in Admin first.
                                 </p>
-                                <a href="/admin/academics/subject/add/" class="btn btn-nu btn-sm">Add Subject in Admin</a>
+                                {% if request.user.is_superuser %}
+                                    <a href="/admin/academics/subject/add/" class="btn btn-nu btn-sm">Add Subject in Admin</a>
+                                {% endif %}
                             </div>
                         {% endif %}
                     </div>

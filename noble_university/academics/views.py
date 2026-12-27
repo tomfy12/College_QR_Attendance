@@ -1,4 +1,5 @@
 from django.shortcuts import render
+from django.views.decorators.http import require_safe
 
 from accounts.views import student_login_required
 
@@ -6,6 +7,7 @@ from .models import Subject, Timetable
 
 
 @student_login_required
+@require_safe
 def timetable_view(request):
     student = request.user.student_profile
     academic_status = student.academic_status
@@ -51,6 +53,7 @@ def timetable_view(request):
 
 
 @student_login_required
+@require_safe
 def course_view(request):
     student = request.user.student_profile
     academic_status = student.academic_status
@@ -77,6 +80,7 @@ def course_view(request):
 
 
 @student_login_required
+@require_safe
 def contact_view(request):
     return render(
         request,
@@ -89,6 +93,7 @@ def contact_view(request):
 
 
 @student_login_required
+@require_safe
 def about_view(request):
     return render(
         request,

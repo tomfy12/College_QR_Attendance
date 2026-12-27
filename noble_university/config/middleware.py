@@ -1,10 +1,13 @@
+import hmac
 import time
 from functools import wraps
 
 from django.conf import settings
+from django.contrib.auth import get_user_model
 from django.contrib.sessions.backends.base import UpdateError
 from django.contrib.sessions.exceptions import SessionInterrupted
 from django.contrib.sessions.middleware import SessionMiddleware
+from django.utils.module_loading import import_string
 from django.middleware.csrf import (
     CSRF_TOKEN_LENGTH,
     CsrfViewMiddleware,
@@ -25,6 +28,31 @@ def ensure_portal_csrf_cookie(view_func):
         return view_func(request, *args, **kwargs)
 
     return wrapper
+
+
+def get_portal_cookie_user(request, cookie_name):
+    """Resolve an active authenticated user from another portal cookie without switching sessions."""
+    session_key = request.COOKIES.get(cookie_name)
+    if not session_key:
+        return None
+    try:
+        engine = import_string(settings.SESSION_ENGINE)
+        store = engine.SessionStore(session_key)
+        data = store.load()
+        user_id = data.get("_auth_user_id")
+        session_hash = data.get("_auth_user_hash") or ""
+        if not user_id:
+            return None
+        user_model = get_user_model()
+        user = user_model.objects.filter(pk=user_id, is_active=True).first()
+        if user is None:
+            return None
+        expected_hash = user.get_session_auth_hash()
+        if not expected_hash or not hmac.compare_digest(session_hash, expected_hash):
+            return None
+        return user
+    except Exception:
+        return None
 
 
 class PortalSessionMiddleware(SessionMiddleware):

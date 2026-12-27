@@ -3,6 +3,7 @@ from decimal import Decimal
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404, render
 from django.template.loader import render_to_string
+from django.views.decorators.http import require_safe
 
 from accounts.views import student_login_required
 
@@ -10,6 +11,7 @@ from .models import Fee, FeeReceipt
 
 
 @student_login_required
+@require_safe
 def fee_receipt_view(request):
     student = request.user.student_profile
     academic_status = student.academic_status
@@ -37,6 +39,7 @@ def fee_receipt_view(request):
 
 
 @student_login_required
+@require_safe
 def fee_receipt_detail_view(request, receipt_id):
     student = request.user.student_profile
     academic_status = student.academic_status
@@ -62,6 +65,7 @@ def fee_receipt_detail_view(request, receipt_id):
 
 
 @student_login_required
+@require_safe
 def fee_receipt_download_view(request, receipt_id):
     student = request.user.student_profile
     academic_status = student.academic_status
@@ -92,6 +96,7 @@ def fee_receipt_download_view(request, receipt_id):
 
 
 @student_login_required
+@require_safe
 def payable_fee_view(request):
     student = request.user.student_profile
     academic_status = student.academic_status

@@ -1,12 +1,12 @@
 {% extends "base_auth.html" %}
 
 {% block title %}Faculty Login – Noble University{% endblock %}
-{% block portal_badge %}Staff / Faculty Portal{% endblock %}
+{% block portal_badge %}Faculty Attendance Console{% endblock %}
 {% block form_heading %}Faculty Sign In{% endblock %}
-{% block subtitle %}Access the Faculty &amp; Admin Attendance Console{% endblock %}
+{% block subtitle %}Access the Faculty Attendance Console{% endblock %}
 
 {% block panel_content %}
-    <h2 class="h4 fw-bold mb-2">Faculty Attendance Console</h2>
+    <h2 class="h4 fw-bold mb-2">Faculty Portal</h2>
     <p class="small mb-3" style="color: rgba(255, 255, 255, 0.86);">
         Generate timed QR and session codes for lectures, monitor live check-ins, and finalize class attendance.
     </p>
@@ -15,21 +15,24 @@
 {% block content %}
 <form method="post">
     {% csrf_token %}
+    {% if next %}
+        <input type="hidden" name="next" value="{{ next }}">
+    {% endif %}
 
     <div class="mb-3">
-        <label for="id_faculty_username" class="form-label">Faculty Username</label>
-        <input type="text" name="username" id="id_faculty_username" class="form-control" placeholder="Enter staff username" required>
+        <label for="id_faculty_username" class="form-label">Username or Email</label>
+        <input type="text" name="username" id="id_faculty_username" class="form-control" placeholder="Enter username or email" autocomplete="username" required>
     </div>
 
     <div class="mb-3">
         <label for="id_faculty_password" class="form-label">Password</label>
         <div class="password-field-wrapper">
-            <input type="password" name="password" id="id_faculty_password" class="form-control" placeholder="Enter password" required>
+            <input type="password" name="password" id="id_faculty_password" class="form-control" placeholder="Enter password" autocomplete="current-password" required>
             {% include "partials/password_toggle_btn.html" with target_id="id_faculty_password" %}
         </div>
     </div>
 
-    <button type="submit" class="btn btn-nu w-100 py-2 mt-2">Faculty Login</button>
+    <button type="submit" class="btn btn-nu w-100 py-2 mt-2">Sign In</button>
 </form>
 
 <div class="auth-divider"></div>

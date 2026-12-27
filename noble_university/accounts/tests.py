@@ -29,15 +29,15 @@ class StudentAuthTests(TestCase):
         self.assertContains(home_response, "NU-website-Banner-V2.webp")
         self.assertContains(home_response, reverse("accounts:login"))
         self.assertContains(home_response, reverse("attendance:faculty_login"))
-        self.assertContains(home_response, reverse("accounts:signup"))
+        self.assertNotContains(home_response, "Create Student Account")
+        self.assertNotContains(home_response, "/accounts/signup/")
         self.assertIn("no-store", home_response.get("Cache-Control", ""))
         self.assertContains(home_response, 'id="welcome-intro" class="welcome-screen"')
         self.assertContains(home_response, 'id="welcome-timer-fill"')
         self.assertContains(home_response, 'id="portal-selection" class="welcome-screen welcome-hidden d-none"')
 
-    def test_login_and_signup_pages_share_campus_background(self):
+    def test_auth_pages_share_campus_background_and_signup_is_disabled(self):
         login_response = self.client.get(reverse("accounts:login"), HTTP_HOST="localhost")
-        signup_response = self.client.get(reverse("accounts:signup"), HTTP_HOST="localhost")
         faculty_response = self.client.get(
             reverse("attendance:faculty_login"), HTTP_HOST="localhost"
         )
@@ -46,11 +46,10 @@ class StudentAuthTests(TestCase):
         )
 
         self.assertEqual(login_response.status_code, 200)
-        self.assertEqual(signup_response.status_code, 200)
         self.assertEqual(faculty_response.status_code, 200)
         self.assertEqual(reset_response.status_code, 200)
 
-        for res in (login_response, signup_response, faculty_response):
+        for res in (login_response, faculty_response):
             self.assertContains(res, 'class="auth-page"')
             self.assertContains(res, "css/style.css")
             self.assertContains(res, "Noble-University-Only-Logo.png")
@@ -70,81 +69,37 @@ class StudentAuthTests(TestCase):
         self.assertTrue(welcome_js.exists())
 
         self.assertContains(login_response, "Enrolment Number")
-        self.assertContains(signup_response, "Confirm Password")
-        self.assertContains(faculty_response, "Faculty Username")
+        self.assertContains(faculty_response, "Username or Email")
+        self.assertContains(faculty_response, "Faculty Sign In")
+        self.assertContains(faculty_response, "Faculty Portal")
+        self.assertContains(faculty_response, "Faculty Attendance Console")
+        self.assertNotContains(faculty_response, "&amp; Admin")
+        self.assertNotContains(faculty_response, "Administration Portal")
         self.assertContains(login_response, "password_toggle.js")
         self.assertContains(login_response, 'data-target="id_password"')
         self.assertContains(login_response, "icon-eye")
         self.assertContains(login_response, "icon-eye-off")
-        self.assertContains(signup_response, "password_toggle.js")
-        self.assertContains(signup_response, 'data-target="id_password"')
-        self.assertContains(signup_response, 'data-target="id_confirm_password"')
         self.assertContains(faculty_response, "password_toggle.js")
         self.assertContains(faculty_response, 'data-target="id_faculty_password"')
 
-    def test_signup_validations_unique_enrolment_unique_email_and_password_hash(self):
-        payload = {
-            "full_name": "Aarav Patel",
-            "enrolment_number": "nu2024bca001",
-            "email": "aarav@example.com",
-            "password": "StrongPassword#2026",
-            "confirm_password": "StrongPassword#2026",
-        }
-        response = self.client.post(
-            reverse("accounts:signup"), data=payload, HTTP_HOST="localhost"
-        )
-        self.assertRedirects(response, reverse("accounts:login"), fetch_redirect_response=False)
+    def test_student_self_registration_disabled_and_existing_login_preserved(self):
+        get_signup = self.client.get("/accounts/signup/", HTTP_HOST="localhost")
+        self.assertEqual(get_signup.status_code, 404)
 
-        student = Student.objects.get(enrolment_number="NU2024BCA001")
-        self.assertEqual(student.full_name, "Aarav Patel")
-        self.assertNotEqual(student.user.password, "StrongPassword#2026")
-        self.assertTrue(student.user.check_password("StrongPassword#2026"))
-
-        # Duplicate enrolment number must be rejected
-        dup_enrol = self.client.post(
-            reverse("accounts:signup"),
+        post_signup = self.client.post(
+            "/accounts/signup/",
             data={
-                "full_name": "Other Student",
-                "enrolment_number": "NU2024BCA001",
-                "email": "other@example.com",
+                "full_name": "Aarav Patel",
+                "enrolment_number": "240430999",
+                "email": "aarav@example.com",
                 "password": "StrongPassword#2026",
                 "confirm_password": "StrongPassword#2026",
             },
             HTTP_HOST="localhost",
         )
-        self.assertEqual(dup_enrol.status_code, 200)
-        self.assertContains(dup_enrol, "This enrolment number is already registered.")
-
-        # Duplicate email address must be rejected (case-insensitive)
-        dup_email = self.client.post(
-            reverse("accounts:signup"),
-            data={
-                "full_name": "Another Student",
-                "enrolment_number": "NU2024BCA099",
-                "email": "AARAV@EXAMPLE.COM",
-                "password": "StrongPassword#2026",
-                "confirm_password": "StrongPassword#2026",
-            },
-            HTTP_HOST="localhost",
-        )
-        self.assertEqual(dup_email.status_code, 200)
-        self.assertContains(dup_email, "This email address is already registered.")
-
-        # Mismatched passwords must be rejected
-        mismatch = self.client.post(
-            reverse("accounts:signup"),
-            data={
-                "full_name": "Mismatch Student",
-                "enrolment_number": "NU2024BCA098",
-                "email": "mismatch@example.com",
-                "password": "StrongPassword#2026",
-                "confirm_password": "DifferentPassword#2026",
-            },
-            HTTP_HOST="localhost",
-        )
-        self.assertEqual(mismatch.status_code, 200)
-        self.assertContains(mismatch, "Passwords do not match.")
-        self.assertEqual(User.objects.count(), 1)
+        self.assertEqual(post_signup.status_code, 404)
+        self.assertEqual(User.objects.count(), 0)
+        self.assertEqual(Student.objects.count(), 0)
 
     def test_login_redirects_to_attendance_and_blocks_unauthorized_users(self):
         user = User.objects.create_user(
@@ -172,7 +127,7 @@ class StudentAuthTests(TestCase):
         )
         self.client.force_login(staff_user)
         staff_res = self.client.get(reverse("attendance:attendance_home"), HTTP_HOST="localhost")
-        self.assertRedirects(staff_res, reverse("accounts:login"), fetch_redirect_response=False)
+        self.assertEqual(staff_res.status_code, 403)
         self.client.logout()
 
         # Wrong password stays on login page
@@ -518,7 +473,8 @@ class SessionTimeoutAndIsolationTests(TestCase):
             self.assertEqual(faculty_res.status_code, 200)
             self.assertEqual(student_res.status_code, 200)
 
-        # Manual faculty logout logs out faculty immediately without logging out student
+        # Manual faculty logout logs out faculty immediately without logging out student.
+        # Because the student session (sessionid) remains active, accessing Faculty Portal is denied (403).
         faculty_logout = self.client.post(
             reverse("attendance:faculty_logout"), HTTP_HOST="localhost"
         )
@@ -527,7 +483,7 @@ class SessionTimeoutAndIsolationTests(TestCase):
         )
         self.assertEqual(
             self.client.get(reverse("attendance:faculty_dashboard"), HTTP_HOST="localhost").status_code,
-            302,
+            403,
         )
         self.assertEqual(
             self.client.get(reverse("attendance:attendance_home"), HTTP_HOST="localhost").status_code,

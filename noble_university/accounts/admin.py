@@ -19,3 +19,7 @@ class StudentAdmin(admin.ModelAdmin):
     @admin.display(description="Email", ordering="user__email")
     def get_email(self, obj):
         return obj.user.email
+
+    def has_add_permission(self, request):
+        # Student creation is restricted exclusively to authorized Faculty Portal accounts.
+        return False

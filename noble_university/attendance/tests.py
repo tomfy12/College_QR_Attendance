@@ -1,8 +1,10 @@
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, timedelta
+from decimal import Decimal
 from unittest.mock import patch
 
-from django.contrib.auth.models import User
+from django.conf import settings
+from django.contrib.auth.models import Permission, User
 from django.core.cache import cache
 from django.db import IntegrityError, connection, connections
 from django.db.migrations.exceptions import IrreversibleError
@@ -13,6 +15,7 @@ from django.utils import timezone
 
 from academics.models import Course, Subject
 from accounts.models import Student
+from fees.models import Fee, FeeReceipt, create_fee_account_for_student, record_fee_payment
 
 from .models import Attendance, QRSession
 from .qr_utils import (
@@ -227,11 +230,24 @@ class QRAttendanceBackendTests(TestCase):
         self.assertTrue(data_uri.startswith("data:image/png;base64,"))
 
     def test_student_cannot_access_faculty_dashboard_or_create_session(self):
+        # Anonymous visitor redirects to faculty login
+        anon_res = self.client.get(
+            reverse("attendance:faculty_dashboard"), HTTP_HOST="localhost"
+        )
+        self.assertRedirects(
+            anon_res, reverse("attendance:faculty_login"), fetch_redirect_response=False
+        )
+
+        # Authenticated student receives 403 Forbidden on GET and POST
         self.client.force_login(self.student_user)
         res = self.client.get(reverse("attendance:faculty_dashboard"), HTTP_HOST="localhost")
-        self.assertRedirects(
-            res, reverse("attendance:faculty_login"), fetch_redirect_response=False
+        self.assertEqual(res.status_code, 403)
+        post_res = self.client.post(
+            reverse("attendance:faculty_dashboard"),
+            data={"course_id": self.course.id, "semester": 5, "duration_minutes": 5},
+            HTTP_HOST="localhost",
         )
+        self.assertEqual(post_res.status_code, 403)
 
     def test_faculty_stores_only_hashed_token_and_displays_qr_only(self):
         raw_token = "FixedSecretTokenForTest_1234567890"
@@ -617,15 +633,13 @@ class QRAttendanceBackendTests(TestCase):
         )
         self.assertEqual(mark_res.status_code, 201)
 
-        # Unauthorized student cannot close session
+        # Unauthorized student cannot close session (403 Forbidden)
         unauth_close = self.client.post(
             reverse("attendance:faculty_dashboard"),
             data={"action": "close", "session_id": session.id},
             HTTP_HOST="localhost",
         )
-        self.assertRedirects(
-            unauth_close, reverse("attendance:faculty_login"), fetch_redirect_response=False
-        )
+        self.assertEqual(unauth_close.status_code, 403)
         session.refresh_from_db()
         self.assertTrue(session.is_active)
         self.assertEqual(
@@ -942,10 +956,15 @@ class QRAttendanceBackendTests(TestCase):
             password="AdminPassword#2026",
         )
         admin_client = Client()
-        admin_client.post(
+        admin_login_res = admin_client.post(
             reverse("attendance:faculty_login"),
             data={"username": "admin_qr_test", "password": "AdminPassword#2026"},
             HTTP_HOST="localhost",
+        )
+        self.assertRedirects(
+            admin_login_res,
+            reverse("university_admin:dashboard"),
+            fetch_redirect_response=False,
         )
         list_res = admin_client.get(
             reverse("university_admin:qr_session_list"),
@@ -1455,3 +1474,697 @@ class Migration0005RollbackSafetyTests(TransactionTestCase):
             ("attendance", "0005_semester_daily_attendance"),
             executor.loader.applied_migrations,
         )
+
+
+class FacultyStudentRegistrationTests(TestCase):
+    def setUp(self):
+        self.course = Course.objects.create(
+            code="BCA",
+            name="Bachelor of Computer Applications",
+            duration_years=3,
+        )
+        self.add_student_perm = Permission.objects.get(
+            content_type__app_label="accounts", codename="add_student"
+        )
+        self.authorized_faculty = User.objects.create_user(
+            username="fac_authorized",
+            email="fac_auth@nobleuniversity.edu.in",
+            password="FacultyAuth#2026",
+            is_staff=True,
+            is_superuser=False,
+        )
+        self.authorized_faculty.user_permissions.add(self.add_student_perm)
+
+        self.unauthorized_faculty = User.objects.create_user(
+            username="fac_unauthorized",
+            email="fac_unauth@nobleuniversity.edu.in",
+            password="FacultyUnauth#2026",
+            is_staff=True,
+            is_superuser=False,
+        )
+
+        self.superuser_no_perm = User.objects.create_superuser(
+            username="super_no_reg",
+            email="super_no@nobleuniversity.edu.in",
+            password="SuperNoReg#2026",
+        )
+        self.superuser_with_perm = User.objects.create_superuser(
+            username="super_with_reg",
+            email="super_yes@nobleuniversity.edu.in",
+            password="SuperYesReg#2026",
+        )
+        self.superuser_with_perm.user_permissions.add(self.add_student_perm)
+
+        self.existing_student_user = User.objects.create_user(
+            username="240430001",
+            email="existing@example.com",
+            password="ExistingStudent#2026",
+        )
+        self.existing_student = Student.objects.create(
+            user=self.existing_student_user,
+            enrolment_number="240430001",
+            full_name="Existing Student",
+            course=self.course,
+            semester=6,
+        )
+
+    def _faculty_login(self, client, username, password):
+        get_res = client.get(reverse("attendance:faculty_login"), HTTP_HOST="localhost")
+        csrf = get_res.cookies[settings.STAFF_CSRF_COOKIE_NAME].value
+        return client.post(
+            reverse("attendance:faculty_login"),
+            data={
+                "username": username,
+                "password": password,
+                "csrfmiddlewaretoken": csrf,
+            },
+            HTTP_HOST="localhost",
+        )
+
+    def _valid_payload(self, csrf_token, **overrides):
+        data = {
+            "full_name": "Karan Mehta",
+            "email": "karan24@example.com",
+            "enrolment_number": "240430099",
+            "course": str(self.course.pk),
+            "batch": "24",
+            "semester": "6",
+            "student_password": "StudentNew#2026",
+            "confirm_student_password": "StudentNew#2026",
+            "faculty_password": "FacultyAuth#2026",
+            "csrfmiddlewaretoken": csrf_token,
+        }
+        data.update(overrides)
+        return data
+
+    def test_authorized_faculty_can_view_and_register_student_with_password_confirmation(self):
+        client = Client(enforce_csrf_checks=True)
+        self._faculty_login(client, "fac_authorized", "FacultyAuth#2026")
+
+        dash_res = client.get(reverse("attendance:faculty_dashboard"), HTTP_HOST="localhost")
+        self.assertEqual(dash_res.status_code, 200)
+        self.assertContains(dash_res, "Register New Student")
+        self.assertContains(dash_res, reverse("attendance:faculty_register_student"))
+
+        reg_get = client.get(
+            reverse("attendance:faculty_register_student"), HTTP_HOST="localhost"
+        )
+        self.assertEqual(reg_get.status_code, 200)
+        self.assertContains(reg_get, "Your Faculty Password (Confirmation)")
+        self.assertContains(reg_get, "password_toggle.js")
+
+        csrf = reg_get.cookies[settings.STAFF_CSRF_COOKIE_NAME].value
+        reg_post = client.post(
+            reverse("attendance:faculty_register_student"),
+            data=self._valid_payload(csrf, faculty_id=self.unauthorized_faculty.id),
+            HTTP_HOST="localhost",
+        )
+        self.assertRedirects(
+            reg_post,
+            reverse("attendance:faculty_register_student"),
+            fetch_redirect_response=False,
+        )
+
+        new_student = Student.objects.get(enrolment_number="240430099")
+        self.assertEqual(new_student.full_name, "Karan Mehta")
+        self.assertEqual(new_student.course, self.course)
+        self.assertEqual(new_student.semester, 6)
+        self.assertEqual(new_student.user.email, "karan24@example.com")
+        self.assertFalse(new_student.user.is_staff)
+        self.assertFalse(new_student.user.is_superuser)
+        self.assertTrue(new_student.user.is_active)
+        self.assertNotEqual(new_student.user.password, "StudentNew#2026")
+        self.assertTrue(new_student.user.check_password("StudentNew#2026"))
+
+        # Newly registered student can authenticate through Student Login
+        stu_client = Client(enforce_csrf_checks=True)
+        stu_get = stu_client.get(reverse("accounts:login"), HTTP_HOST="localhost")
+        stu_csrf = stu_get.cookies[settings.CSRF_COOKIE_NAME].value
+        stu_login = stu_client.post(
+            reverse("accounts:login"),
+            data={
+                "enrolment_number": "240430099",
+                "password": "StudentNew#2026",
+                "csrfmiddlewaretoken": stu_csrf,
+            },
+            HTTP_HOST="localhost",
+        )
+        self.assertRedirects(
+            stu_login, reverse("attendance:attendance_home"), fetch_redirect_response=False
+        )
+
+    def test_incorrect_faculty_password_and_duplicate_checks_and_privilege_safety(self):
+        client = Client(enforce_csrf_checks=True)
+        self._faculty_login(client, "fac_authorized", "FacultyAuth#2026")
+        reg_get = client.get(
+            reverse("attendance:faculty_register_student"), HTTP_HOST="localhost"
+        )
+        csrf = reg_get.cookies[settings.STAFF_CSRF_COOKIE_NAME].value
+
+        # Wrong faculty password rejects registration
+        wrong_pw = client.post(
+            reverse("attendance:faculty_register_student"),
+            data=self._valid_payload(csrf, faculty_password="WrongFacultyPassword#1"),
+            HTTP_HOST="localhost",
+        )
+        self.assertEqual(wrong_pw.status_code, 200)
+        self.assertContains(
+            wrong_pw, "Incorrect faculty password. Student registration was rejected."
+        )
+        self.assertFalse(Student.objects.filter(enrolment_number="240430099").exists())
+
+        # Duplicate enrolment rejected
+        dup_enrol = client.post(
+            reverse("attendance:faculty_register_student"),
+            data=self._valid_payload(
+                csrf, enrolment_number="240430001", email="unique99@example.com"
+            ),
+            HTTP_HOST="localhost",
+        )
+        self.assertEqual(dup_enrol.status_code, 200)
+        self.assertContains(dup_enrol, "This enrolment number is already registered.")
+
+        # Duplicate email rejected (case-insensitive)
+        dup_email = client.post(
+            reverse("attendance:faculty_register_student"),
+            data=self._valid_payload(
+                csrf, enrolment_number="240430098", email="EXISTING@EXAMPLE.COM"
+            ),
+            HTTP_HOST="localhost",
+        )
+        self.assertEqual(dup_email.status_code, 200)
+        self.assertContains(dup_email, "This email address is already registered.")
+
+        # Batch / semester / prefix validation enforced
+        bad_batch = client.post(
+            reverse("attendance:faculty_register_student"),
+            data=self._valid_payload(
+                csrf, enrolment_number="250430097", batch="24", semester="6"
+            ),
+            HTTP_HOST="localhost",
+        )
+        self.assertEqual(bad_batch.status_code, 200)
+        self.assertContains(
+            bad_batch, "Enrolment number for the 2024 batch must start with"
+        )
+
+        # Registering Batch 27 Starting Soon student sets semester=None and keeps is_staff/is_superuser False
+        ok_27 = client.post(
+            reverse("attendance:faculty_register_student"),
+            data=self._valid_payload(
+                csrf,
+                enrolment_number="270430099",
+                email="batch27@example.com",
+                batch="27",
+                semester="",
+                is_staff="on",
+                is_superuser="on",
+            ),
+            HTTP_HOST="localhost",
+        )
+        self.assertEqual(ok_27.status_code, 302)
+        st_27 = Student.objects.get(enrolment_number="270430099")
+        self.assertIsNone(st_27.semester)
+        self.assertFalse(st_27.user.is_staff)
+        self.assertFalse(st_27.user.is_superuser)
+
+    def test_access_control_csrf_and_other_interfaces_disabled(self):
+        reg_url = reverse("attendance:faculty_register_student")
+
+        # 1. Anonymous user rejected (GET & POST -> redirect to faculty login)
+        self.assertRedirects(
+            self.client.get(reg_url, HTTP_HOST="localhost"),
+            reverse("attendance:faculty_login"),
+            fetch_redirect_response=False,
+        )
+        self.assertRedirects(
+            self.client.post(reg_url, data={}, HTTP_HOST="localhost"),
+            reverse("attendance:faculty_login"),
+            fetch_redirect_response=False,
+        )
+
+        # 2. Student cannot access registration page (GET & POST)
+        stu_client = Client(enforce_csrf_checks=True)
+        stu_login_get = stu_client.get(reverse("accounts:login"), HTTP_HOST="localhost")
+        stu_csrf = stu_login_get.cookies[settings.CSRF_COOKIE_NAME].value
+        stu_client.post(
+            reverse("accounts:login"),
+            data={
+                "enrolment_number": "240430001",
+                "password": "ExistingStudent#2026",
+                "csrfmiddlewaretoken": stu_csrf,
+            },
+            HTTP_HOST="localhost",
+        )
+        self.assertEqual(
+            stu_client.get(reg_url, HTTP_HOST="localhost").status_code,
+            403,
+        )
+        stu_fac_get = stu_client.get(
+            reverse("attendance:faculty_login"), HTTP_HOST="localhost"
+        )
+        stu_staff_csrf = stu_fac_get.cookies[settings.STAFF_CSRF_COOKIE_NAME].value
+        self.assertEqual(
+            stu_client.post(
+                reg_url,
+                data={"csrfmiddlewaretoken": stu_staff_csrf},
+                HTTP_HOST="localhost",
+            ).status_code,
+            403,
+        )
+
+        # 3. Unauthorized faculty gets 403 on GET & POST and does not see button
+        unauth_client = Client(enforce_csrf_checks=True)
+        self._faculty_login(unauth_client, "fac_unauthorized", "FacultyUnauth#2026")
+        unauth_dash = unauth_client.get(
+            reverse("attendance:faculty_dashboard"), HTTP_HOST="localhost"
+        )
+        self.assertEqual(unauth_dash.status_code, 200)
+        self.assertNotContains(unauth_dash, "Register New Student")
+        self.assertEqual(
+            unauth_client.get(reg_url, HTTP_HOST="localhost").status_code, 403
+        )
+        unauth_csrf = unauth_client.cookies[settings.STAFF_CSRF_COOKIE_NAME].value
+        self.assertEqual(
+            unauth_client.post(
+                reg_url,
+                data=self._valid_payload(
+                    unauth_csrf, faculty_password="FacultyUnauth#2026"
+                ),
+                HTTP_HOST="localhost",
+            ).status_code,
+            403,
+        )
+
+        # 4. Superuser WITHOUT explicit permission can log into unified portal (-> /university-admin/)
+        #    but still gets 403 on faculty-only route
+        super_no_client = Client(enforce_csrf_checks=True)
+        super_no_login = self._faculty_login(
+            super_no_client, "super_no_reg", "SuperNoReg#2026"
+        )
+        self.assertRedirects(
+            super_no_login,
+            reverse("university_admin:dashboard"),
+            fetch_redirect_response=False,
+        )
+        self.assertEqual(
+            super_no_client.get(reg_url, HTTP_HOST="localhost").status_code, 403
+        )
+        fac_csrf_page = super_no_client.get(
+            reverse("attendance:faculty_login"), HTTP_HOST="localhost"
+        )
+        super_no_csrf = fac_csrf_page.cookies[settings.STAFF_CSRF_COOKIE_NAME].value
+        self.assertEqual(
+            super_no_client.post(
+                reg_url,
+                data=self._valid_payload(
+                    super_no_csrf, faculty_password="SuperNoReg#2026"
+                ),
+                HTTP_HOST="localhost",
+            ).status_code,
+            403,
+        )
+
+        # Superuser WITH explicit permission can access it
+        super_yes_client = Client(enforce_csrf_checks=True)
+        self._faculty_login(super_yes_client, "super_with_reg", "SuperYesReg#2026")
+        self.assertEqual(
+            super_yes_client.get(reg_url, HTTP_HOST="localhost").status_code, 200
+        )
+
+        # 5. CSRF protection enforced on registration POST
+        auth_client = Client(enforce_csrf_checks=True)
+        self._faculty_login(auth_client, "fac_authorized", "FacultyAuth#2026")
+        bad_csrf_res = auth_client.post(
+            reg_url,
+            data=self._valid_payload("invalid-csrf-token"),
+            HTTP_HOST="localhost",
+        )
+        self.assertEqual(bad_csrf_res.status_code, 403)
+        self.assertFalse(Student.objects.filter(enrolment_number="240430099").exists())
+
+        # 6. Other interfaces cannot register students & existing student login works
+        self.assertEqual(
+            self.client.get("/accounts/signup/", HTTP_HOST="localhost").status_code, 404
+        )
+        self.assertEqual(
+            super_yes_client.get(
+                "/university-admin/students/add/", HTTP_HOST="localhost"
+            ).status_code,
+            404,
+        )
+        self.assertEqual(
+            super_yes_client.get(
+                "/admin/accounts/student/add/", HTTP_HOST="localhost"
+            ).status_code,
+            403,
+        )
+
+        # Existing student can still access portal
+        stu_home = stu_client.get(
+            reverse("attendance:attendance_home"), HTTP_HOST="localhost"
+        )
+        self.assertEqual(stu_home.status_code, 200)
+        self.assertContains(stu_home, "240430001")
+
+
+class ComprehensiveRoleAccessMatrixTests(TestCase):
+    def setUp(self):
+        self.course = Course.objects.create(
+            code="BCA",
+            name="Bachelor of Computer Applications",
+            duration_years=3,
+        )
+        self.subject = Subject.objects.create(
+            course=self.course,
+            code="BCA601",
+            name="Cloud Computing",
+            semester=6,
+        )
+        self.add_student_perm = Permission.objects.get(
+            content_type__app_label="accounts", codename="add_student"
+        )
+
+        # Student 1 & Student 2
+        self.student1_user = User.objects.create_user(
+            username="240430101",
+            email="stu101@example.com",
+            password="StudentPassword#2026",
+        )
+        self.student1 = Student.objects.create(
+            user=self.student1_user,
+            enrolment_number="240430101",
+            full_name="Student One",
+            course=self.course,
+            semester=6,
+        )
+        self.student2_user = User.objects.create_user(
+            username="240430102",
+            email="stu102@example.com",
+            password="StudentPassword#2026",
+        )
+        self.student2 = Student.objects.create(
+            user=self.student2_user,
+            enrolment_number="240430102",
+            full_name="Student Two",
+            course=self.course,
+            semester=6,
+        )
+
+        # Fee + receipt owned by Student 2 (for cross-student IDOR tests)
+        self.superuser = User.objects.create_superuser(
+            username="matrix_super",
+            email="super@nobleuniversity.edu.in",
+            password="SuperPassword#2026",
+        )
+        self.fee2 = create_fee_account_for_student(self.student2)
+        self.receipt2 = record_fee_payment(
+            fee=self.fee2,
+            staff_user=self.superuser,
+            component=FeeReceipt.COMPONENT_ADMISSION,
+            amount_received=Decimal("5000.00"),
+            payment_method=FeeReceipt.METHOD_UPI,
+            transaction_reference="MAT-TXN-201",
+        )
+
+        # Authorized Faculty (with accounts.add_student) & Unauthorized Faculty (QR only)
+        self.auth_faculty = User.objects.create_user(
+            username="matrix_fac_auth",
+            email="fac_auth_m@nobleuniversity.edu.in",
+            password="FacultyPassword#2026",
+            is_staff=True,
+            is_superuser=False,
+        )
+        self.auth_faculty.user_permissions.add(self.add_student_perm)
+
+        self.unauth_faculty = User.objects.create_user(
+            username="matrix_fac_unauth",
+            email="fac_unauth_m@nobleuniversity.edu.in",
+            password="FacultyPassword#2026",
+            is_staff=True,
+            is_superuser=False,
+        )
+
+        # QRSession owned by auth_faculty (for cross-faculty IDOR tests)
+        self.auth_fac_session = QRSession.objects.create(
+            course=self.course,
+            semester=6,
+            subject=None,
+            attendance_date=date.today(),
+            created_by=self.auth_faculty,
+            token_hash=hash_qr_token("matrix-token-1"),
+            session_code_hash=hash_qr_token("MAT111"),
+            expires_at=timezone.now() + timedelta(minutes=10),
+            is_active=True,
+        )
+
+        # Conflicting dual-role user (has student_profile AND is_staff=True)
+        self.dual_user = User.objects.create_user(
+            username="240430999",
+            email="dual@example.com",
+            password="DualPassword#2026",
+            is_staff=True,
+        )
+        Student.objects.create(
+            user=self.dual_user,
+            enrolment_number="240430999",
+            full_name="Conflicting User",
+            course=self.course,
+            semester=6,
+        )
+
+    def _login_student(self, username, password="StudentPassword#2026"):
+        c = Client(enforce_csrf_checks=True)
+        g = c.get(reverse("accounts:login"), HTTP_HOST="localhost")
+        csrf = g.cookies[settings.CSRF_COOKIE_NAME].value
+        res = c.post(
+            reverse("accounts:login"),
+            data={
+                "enrolment_number": username,
+                "password": password,
+                "csrfmiddlewaretoken": csrf,
+            },
+            HTTP_HOST="localhost",
+        )
+        return c, res
+
+    def _login_faculty(self, username, password="FacultyPassword#2026"):
+        c = Client(enforce_csrf_checks=True)
+        g = c.get(reverse("attendance:faculty_login"), HTTP_HOST="localhost")
+        csrf = g.cookies[settings.STAFF_CSRF_COOKIE_NAME].value
+        res = c.post(
+            reverse("attendance:faculty_login"),
+            data={
+                "username": username,
+                "password": password,
+                "csrfmiddlewaretoken": csrf,
+            },
+            HTTP_HOST="localhost",
+        )
+        return c, res
+
+    def _login_admin(self, username="matrix_super", password="SuperPassword#2026"):
+        return self._login_faculty(username, password)
+
+    def test_role_matrix_across_all_portals_and_direct_urls(self):
+        student_only_urls = [
+            reverse("attendance:attendance_home"),
+            reverse("academics:timetable"),
+            reverse("academics:course"),
+            reverse("academics:contact"),
+            reverse("academics:about"),
+            reverse("fees:fee_receipt"),
+            reverse("fees:payable_fee"),
+            reverse("fees:receipt_detail", args=[self.receipt2.pk]),
+            reverse("fees:receipt_download", args=[self.receipt2.pk]),
+        ]
+        faculty_only_urls = [
+            reverse("attendance:faculty_dashboard"),
+            reverse("attendance:faculty_register_student"),
+        ]
+        superuser_only_urls = [
+            reverse("university_admin:dashboard"),
+            reverse("university_admin:student_list"),
+            reverse("university_admin:faculty_list"),
+            reverse("university_admin:attendance_list"),
+            reverse("university_admin:fee_list"),
+            reverse("admin:index"),
+            "/admin/academics/subject/",
+            "/admin/password_change/",
+        ]
+
+        # 1. Anonymous visitor: public pages 200; /admin/login/ & all protected pages redirect (302 -> faculty_login / login)
+        anon = Client(enforce_csrf_checks=True)
+        self.assertEqual(anon.get(reverse("home"), HTTP_HOST="localhost").status_code, 200)
+        self.assertEqual(anon.get(reverse("accounts:login"), HTTP_HOST="localhost").status_code, 200)
+        self.assertEqual(anon.get(reverse("attendance:faculty_login"), HTTP_HOST="localhost").status_code, 200)
+        admin_login_redirect = anon.get(reverse("admin:login"), HTTP_HOST="localhost")
+        self.assertEqual(admin_login_redirect.status_code, 302)
+        self.assertIn(reverse("attendance:faculty_login"), admin_login_redirect["Location"])
+        for url in student_only_urls + faculty_only_urls:
+            self.assertEqual(anon.get(url, HTTP_HOST="localhost").status_code, 302, url)
+        for adm_url in superuser_only_urls:
+            adm_anon = anon.get(adm_url, HTTP_HOST="localhost")
+            self.assertEqual(adm_anon.status_code, 302, adm_url)
+            self.assertIn(reverse("attendance:faculty_login"), adm_anon["Location"])
+
+        # 2. Student: student portal 200 (except Student 2's receipt -> 404); Faculty -> 403; Admin -> 302 to admin:login
+        stu_c, stu_login_res = self._login_student("240430101")
+        self.assertEqual(stu_login_res.status_code, 302)
+        for url in student_only_urls[:-2]:
+            self.assertEqual(stu_c.get(url, HTTP_HOST="localhost").status_code, 200, url)
+        # Cross-student receipt detail/download returns 404
+        for other_url in student_only_urls[-2:]:
+            self.assertEqual(stu_c.get(other_url, HTTP_HOST="localhost").status_code, 404, other_url)
+        # Student cannot access Faculty Portal directly
+        for fac_url in faculty_only_urls:
+            self.assertEqual(stu_c.get(fac_url, HTTP_HOST="localhost").status_code, 403, fac_url)
+            fac_csrf_res = stu_c.get(reverse("attendance:faculty_login"), HTTP_HOST="localhost")
+            sc = fac_csrf_res.cookies[settings.STAFF_CSRF_COOKIE_NAME].value
+            self.assertEqual(
+                stu_c.post(fac_url, data={"csrfmiddlewaretoken": sc}, HTTP_HOST="localhost").status_code,
+                403,
+                fac_url,
+            )
+        # Student cannot access admin URLs directly
+        for adm_url in superuser_only_urls:
+            adm_res = stu_c.get(adm_url, HTTP_HOST="localhost")
+            self.assertEqual(adm_res.status_code, 403, adm_url)
+
+        # Unsupported HTTP methods (PUT/DELETE) on GET views rejected with 405
+        self.assertEqual(
+            stu_c.put(reverse("attendance:attendance_home"), HTTP_HOST="localhost").status_code,
+            403,  # CSRF rejects unauthenticated PUT or 405 with CSRF token
+        )
+        stu_csrf = stu_c.cookies[settings.CSRF_COOKIE_NAME].value
+        self.assertEqual(
+            stu_c.generic(
+                "PUT",
+                reverse("attendance:attendance_home"),
+                HTTP_X_CSRFTOKEN=stu_csrf,
+                HTTP_HOST="localhost",
+            ).status_code,
+            405,
+        )
+
+        # 3. Authorized Faculty: Faculty Portal + Register Student 200; Student & Admin -> 403
+        fac_auth_c, fac_auth_login = self._login_faculty("matrix_fac_auth")
+        self.assertRedirects(
+            fac_auth_login, reverse("attendance:faculty_dashboard"), fetch_redirect_response=False
+        )
+        for fac_url in faculty_only_urls:
+            self.assertEqual(fac_auth_c.get(fac_url, HTTP_HOST="localhost").status_code, 200, fac_url)
+        for url in student_only_urls + superuser_only_urls:
+            self.assertEqual(fac_auth_c.get(url, HTTP_HOST="localhost").status_code, 403, url)
+
+        # 4. Unauthorized Faculty: Faculty Dashboard 200; Register Student & Admin & Student Portal -> 403
+        fac_unauth_c, fac_unauth_login = self._login_faculty("matrix_fac_unauth")
+        self.assertEqual(fac_unauth_login.status_code, 302)
+        self.assertEqual(
+            fac_unauth_c.get(reverse("attendance:faculty_dashboard"), HTTP_HOST="localhost").status_code,
+            200,
+        )
+        self.assertEqual(
+            fac_unauth_c.get(reverse("attendance:faculty_register_student"), HTTP_HOST="localhost").status_code,
+            403,
+        )
+        for url in student_only_urls + superuser_only_urls:
+            self.assertEqual(fac_unauth_c.get(url, HTTP_HOST="localhost").status_code, 403, url)
+
+        # Cross-faculty IDOR check: unauth_faculty cannot view or close auth_faculty's QRSession
+        cross_view = fac_unauth_c.get(
+            f"{reverse('attendance:faculty_dashboard')}?session={self.auth_fac_session.id}",
+            HTTP_HOST="localhost",
+        )
+        self.assertEqual(cross_view.status_code, 200)
+        self.assertIsNone(cross_view.context["selected_session"])
+        unauth_fac_csrf = fac_unauth_c.cookies[settings.STAFF_CSRF_COOKIE_NAME].value
+        cross_close = fac_unauth_c.post(
+            reverse("attendance:faculty_dashboard"),
+            data={
+                "action": "close",
+                "session_id": self.auth_fac_session.id,
+                "csrfmiddlewaretoken": unauth_fac_csrf,
+            },
+            HTTP_HOST="localhost",
+        )
+        self.assertEqual(cross_close.status_code, 404)
+        self.auth_fac_session.refresh_from_db()
+        self.assertTrue(self.auth_fac_session.is_active)
+
+        # Faculty login via email works and ignores unsafe/admin next parameter
+        fac_email_c = Client(enforce_csrf_checks=True)
+        fac_get = fac_email_c.get(
+            f"{reverse('attendance:faculty_login')}?next=/university-admin/",
+            HTTP_HOST="localhost",
+        )
+        fac_csrf = fac_get.cookies[settings.STAFF_CSRF_COOKIE_NAME].value
+        fac_email_login = fac_email_c.post(
+            reverse("attendance:faculty_login"),
+            data={
+                "username": "fac_auth_m@nobleuniversity.edu.in",
+                "password": "FacultyPassword#2026",
+                "next": "/university-admin/",
+                "csrfmiddlewaretoken": fac_csrf,
+            },
+            HTTP_HOST="localhost",
+        )
+        self.assertRedirects(
+            fac_email_login,
+            reverse("attendance:faculty_dashboard"),
+            fetch_redirect_response=False,
+        )
+
+        # 5. Superuser (via unified faculty_login): redirects directly to /university-admin/, accesses Admin routes 200 without second login, Faculty routes -> 403
+        sup_c, sup_login = self._login_admin()
+        self.assertRedirects(
+            sup_login,
+            reverse("university_admin:dashboard"),
+            fetch_redirect_response=False,
+        )
+        for adm_url in superuser_only_urls:
+            self.assertEqual(sup_c.get(adm_url, HTTP_HOST="localhost").status_code, 200, adm_url)
+        for url in faculty_only_urls + student_only_urls:
+            self.assertEqual(sup_c.get(url, HTTP_HOST="localhost").status_code, 403, url)
+
+        # External open redirect next parameter is ignored on unified login
+        sup_ext_c = Client(enforce_csrf_checks=True)
+        sup_ext_get = sup_ext_c.get(
+            f"{reverse('attendance:faculty_login')}?next=https://evil.example.com/",
+            HTTP_HOST="localhost",
+        )
+        sup_ext_csrf = sup_ext_get.cookies[settings.STAFF_CSRF_COOKIE_NAME].value
+        sup_ext_post = sup_ext_c.post(
+            reverse("attendance:faculty_login"),
+            data={
+                "username": "matrix_super",
+                "password": "SuperPassword#2026",
+                "next": "https://evil.example.com/",
+                "csrfmiddlewaretoken": sup_ext_csrf,
+            },
+            HTTP_HOST="localhost",
+        )
+        self.assertRedirects(
+            sup_ext_post,
+            reverse("university_admin:dashboard"),
+            fetch_redirect_response=False,
+        )
+
+        # 6. Conflicting dual-role user (student_profile + is_staff) rejected across portals
+        _, dual_stu_res = self._login_student("240430999", "DualPassword#2026")
+        self.assertEqual(dual_stu_res.status_code, 200)
+        self.assertContains(dual_stu_res, "Invalid enrolment number or password.")
+        _, dual_fac_res = self._login_faculty("240430999", "DualPassword#2026")
+        self.assertEqual(dual_fac_res.status_code, 200)
+        self.assertContains(dual_fac_res, "Invalid faculty/admin credentials.")
+
+        # 7. Deactivated student & faculty lose active session access immediately
+        self.student1_user.is_active = False
+        self.student1_user.save(update_fields=["is_active"])
+        deactivated_stu = stu_c.get(reverse("attendance:attendance_home"), HTTP_HOST="localhost")
+        self.assertEqual(deactivated_stu.status_code, 302)
+
+        self.auth_faculty.is_active = False
+        self.auth_faculty.save(update_fields=["is_active"])
+        deactivated_fac = fac_auth_c.get(reverse("attendance:faculty_dashboard"), HTTP_HOST="localhost")
+        self.assertEqual(deactivated_fac.status_code, 302)

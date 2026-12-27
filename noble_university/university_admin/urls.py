@@ -8,7 +8,6 @@ urlpatterns = [
     path("", views.dashboard_view, name="dashboard"),
     # Student Management
     path("students/", views.student_list_view, name="student_list"),
-    path("students/add/", views.student_add_view, name="student_add"),
     path("students/<int:student_id>/", views.student_detail_view, name="student_detail"),
     path("students/<int:student_id>/edit/", views.student_edit_view, name="student_edit"),
     path(
