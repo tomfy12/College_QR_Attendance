@@ -1,3 +1,4 @@
+import json
 import re
 from datetime import timedelta
 from pathlib import Path
@@ -6,10 +7,12 @@ from unittest.mock import patch
 from django.conf import settings
 from django.contrib.auth.models import User
 from django.contrib.sessions.models import Session
+from django.contrib.staticfiles import finders
 from django.core import mail
 from django.test import Client, TestCase
 from django.urls import reverse
 from django.utils import timezone
+from PIL import Image
 
 from .models import Student
 
@@ -489,3 +492,139 @@ class SessionTimeoutAndIsolationTests(TestCase):
             self.client.get(reverse("attendance:attendance_home"), HTTP_HOST="localhost").status_code,
             200,
         )
+
+
+class PWASupportTests(TestCase):
+    def test_manifest_icons_service_worker_and_offline_fallback(self):
+        # 1. Valid manifest.webmanifest with Noble University metadata and icons
+        manifest_res = self.client.get(reverse("pwa_manifest"), HTTP_HOST="localhost")
+        self.assertEqual(manifest_res.status_code, 200)
+        self.assertIn("application/manifest+json", manifest_res["Content-Type"])
+        data = json.loads(manifest_res.content.decode("utf-8"))
+        self.assertEqual(data["name"], "Noble University")
+        self.assertEqual(data["short_name"], "Noble University")
+        self.assertEqual(data["theme_color"], "#174A3B")
+        self.assertEqual(data["background_color"], "#F6F7F3")
+        self.assertEqual(data["display"], "standalone")
+        self.assertEqual(data["start_url"], "/")
+        self.assertEqual(data["scope"], "/")
+
+        icon_sizes = {item["sizes"] for item in data["icons"]}
+        self.assertIn("192x192", icon_sizes)
+        self.assertIn("512x512", icon_sizes)
+
+        expected_icons = {
+            "images/pwa-icon-192.png": (192, 192),
+            "images/pwa-icon-512.png": (512, 512),
+            "images/apple-touch-icon.png": (180, 180),
+        }
+        for rel_path, expected_dims in expected_icons.items():
+            resolved = finders.find(rel_path)
+            self.assertIsNotNone(resolved, f"Missing static icon {rel_path}")
+            with Image.open(resolved) as img:
+                self.assertEqual(img.size, expected_dims)
+
+        # 2. Root-scoped service worker & strict security/no-PII-caching rules
+        sw_res = self.client.get(reverse("pwa_service_worker"), HTTP_HOST="localhost")
+        self.assertEqual(sw_res.status_code, 200)
+        self.assertIn("javascript", sw_res["Content-Type"])
+        self.assertEqual(sw_res.headers.get("Service-Worker-Allowed"), "/")
+        self.assertIn("no-cache", sw_res.headers.get("Cache-Control", ""))
+        sw_body = sw_res.content.decode("utf-8")
+        self.assertIn('request.method !== "GET"', sw_body)
+        self.assertIn('request.mode === "navigate"', sw_body)
+        self.assertIn('cache: "no-store"', sw_body)
+        self.assertIn('url.pathname.startsWith("/static/")', sw_body)
+        self.assertIn('caches.match(OFFLINE_URL)', sw_body)
+        # Never precache login, attendance, fees, or admin pages
+        for forbidden in ("/accounts/login/", "/attendance/", "/fees/", "/university-admin/", "/admin/"):
+            self.assertNotIn(f'"{forbidden}"', sw_body)
+
+        # 3. Public self-contained offline fallback page (no session cookies created)
+        offline_res = self.client.get(reverse("pwa_offline"), HTTP_HOST="localhost")
+        self.assertEqual(offline_res.status_code, 200)
+        self.assertContains(offline_res, "You Are Offline")
+        self.assertContains(offline_res, "Noble-University-Only-Logo.png")
+        self.assertNotIn(settings.SESSION_COOKIE_NAME, offline_res.cookies)
+        self.assertNotIn(settings.STAFF_SESSION_COOKIE_NAME, offline_res.cookies)
+
+        # 4. Safe HTTP method restrictions enforced on PWA endpoints
+        csrf_client = Client(enforce_csrf_checks=True)
+        for pwa_name in ("pwa_manifest", "pwa_service_worker", "pwa_offline"):
+            url = reverse(pwa_name)
+            page = csrf_client.get(reverse("accounts:login"), HTTP_HOST="localhost")
+            token = page.cookies[settings.CSRF_COOKIE_NAME].value
+            post_res = csrf_client.post(
+                url,
+                data={"csrfmiddlewaretoken": token},
+                HTTP_HOST="localhost",
+            )
+            self.assertEqual(post_res.status_code, 405, url)
+
+    def test_pwa_head_and_registration_present_across_portals(self):
+        student_user = User.objects.create_user(
+            username="240430955",
+            email="pwa_student@example.com",
+            password="StrongPassword#2026",
+        )
+        Student.objects.create(
+            user=student_user,
+            enrolment_number="240430955",
+            full_name="PWA Student",
+        )
+        User.objects.create_user(
+            username="pwa_faculty",
+            email="pwa_faculty@nobleuniversity.edu.in",
+            password="StrongPassword#2026",
+            is_staff=True,
+        )
+        User.objects.create_superuser(
+            username="pwa_super",
+            email="pwa_super@nobleuniversity.edu.in",
+            password="SuperPassword#2026",
+        )
+
+        # Public pages
+        for route_name in ("home", "accounts:login", "attendance:faculty_login"):
+            res = self.client.get(reverse(route_name), HTTP_HOST="localhost")
+            self.assertEqual(res.status_code, 200)
+            self.assertContains(res, 'rel="manifest" href="/manifest.webmanifest"')
+            self.assertContains(res, 'name="apple-mobile-web-app-capable" content="yes"')
+            self.assertContains(res, "apple-touch-icon.png")
+            self.assertContains(res, "pwa_register.js")
+
+        # Student dashboard
+        stu_client = Client()
+        stu_client.post(
+            reverse("accounts:login"),
+            data={"enrolment_number": "240430955", "password": "StrongPassword#2026"},
+            HTTP_HOST="localhost",
+        )
+        stu_dash = stu_client.get(reverse("attendance:attendance_home"), HTTP_HOST="localhost")
+        self.assertEqual(stu_dash.status_code, 200)
+        self.assertContains(stu_dash, 'rel="manifest" href="/manifest.webmanifest"')
+        self.assertContains(stu_dash, "pwa_register.js")
+
+        # Faculty dashboard
+        fac_client = Client()
+        fac_client.post(
+            reverse("attendance:faculty_login"),
+            data={"username": "pwa_faculty", "password": "StrongPassword#2026"},
+            HTTP_HOST="localhost",
+        )
+        fac_dash = fac_client.get(reverse("attendance:faculty_dashboard"), HTTP_HOST="localhost")
+        self.assertEqual(fac_dash.status_code, 200)
+        self.assertContains(fac_dash, 'rel="manifest" href="/manifest.webmanifest"')
+        self.assertContains(fac_dash, "pwa_register.js")
+
+        # University Admin dashboard
+        sup_client = Client()
+        sup_client.post(
+            reverse("attendance:faculty_login"),
+            data={"username": "pwa_super", "password": "SuperPassword#2026"},
+            HTTP_HOST="localhost",
+        )
+        adm_dash = sup_client.get(reverse("university_admin:dashboard"), HTTP_HOST="localhost")
+        self.assertEqual(adm_dash.status_code, 200)
+        self.assertContains(adm_dash, 'rel="manifest" href="/manifest.webmanifest"')
+        self.assertContains(adm_dash, "pwa_register.js")

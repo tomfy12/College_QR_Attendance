@@ -13,6 +13,7 @@ from django.views.decorators.http import require_POST
 
 from accounts.views import home_view
 from config.middleware import get_portal_cookie_user
+from config.pwa import manifest_view, offline_view, service_worker_view
 
 
 def _is_active_superuser(user):
@@ -103,6 +104,9 @@ urlpatterns = [
     path("admin/", admin.site.urls),
     path("university-admin/", include("university_admin.urls")),
     path("", home_view, name="home"),
+    path("manifest.webmanifest", manifest_view, name="pwa_manifest"),
+    path("sw.js", service_worker_view, name="pwa_service_worker"),
+    path("offline/", offline_view, name="pwa_offline"),
     path("accounts/", include("accounts.urls")),
     path("attendance/", include("attendance.urls")),
     path("academics/", include("academics.urls")),
