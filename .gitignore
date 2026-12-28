@@ -5,6 +5,7 @@ __pycache__/
 .env.*
 !.env.example
 bca_student_credentials.csv
+Bhupta_Gokul_Vipulbhai_General_Resume_v2.pdf
 *.sql
 *.dump
 *.backup
