@@ -1,15 +1,18 @@
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, timedelta
 from decimal import Decimal
+from io import StringIO
+from pathlib import Path
 from unittest.mock import patch
 
 from django.conf import settings
 from django.contrib.auth.models import Permission, User
 from django.core.cache import cache
+from django.core.management import call_command
 from django.db import IntegrityError, connection, connections
 from django.db.migrations.exceptions import IrreversibleError
 from django.db.migrations.executor import MigrationExecutor
-from django.test import Client, TestCase, TransactionTestCase
+from django.test import Client, TestCase, TransactionTestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 
@@ -2168,3 +2171,68 @@ class ComprehensiveRoleAccessMatrixTests(TestCase):
         self.auth_faculty.save(update_fields=["is_active"])
         deactivated_fac = fac_auth_c.get(reverse("attendance:faculty_dashboard"), HTTP_HOST="localhost")
         self.assertEqual(deactivated_fac.status_code, 302)
+
+
+class ProductionDatabaseCacheBuildTests(TestCase):
+    def test_build_script_runs_createcachetable_without_auto_migrate(self):
+        build_sh = Path(settings.BASE_DIR) / "build.sh"
+        self.assertTrue(build_sh.exists())
+        raw_bytes = build_sh.read_bytes()
+        self.assertNotIn(b"\r\n", raw_bytes)
+        content = raw_bytes.decode("utf-8")
+        self.assertIn("pip install -r requirements.txt", content)
+        self.assertIn("python manage.py collectstatic --no-input", content)
+        self.assertIn("createcachetable", content)
+        self.assertIn("DATABASE_URL", content)
+        self.assertNotIn("manage.py migrate", content)
+
+    def test_createcachetable_is_idempotent_and_rate_limit_works(self):
+        out1 = StringIO()
+        call_command("createcachetable", "nu_rate_limit_cache", stdout=out1, verbosity=2)
+        self.assertIn("nu_rate_limit_cache", connection.introspection.table_names())
+
+        # Repeated run must succeed cleanly when table already exists
+        out2 = StringIO()
+        call_command("createcachetable", "nu_rate_limit_cache", stdout=out2, verbosity=1)
+        self.assertIn("already exists", out2.getvalue())
+
+        course = Course.objects.create(
+            code="BCA", name="Bachelor of Computer Applications", duration_years=3
+        )
+        stu_user = User.objects.create_user(
+            username="240430777",
+            email="cache777@example.com",
+            password="StudentPassword#2026",
+        )
+        Student.objects.create(
+            user=stu_user,
+            enrolment_number="240430777",
+            full_name="Cache Rate Limit Student",
+            course=course,
+            semester=6,
+        )
+        client = Client()
+        client.force_login(stu_user)
+
+        with override_settings(
+            CACHES={
+                "default": {
+                    "BACKEND": "django.core.cache.backends.db.DatabaseCache",
+                    "LOCATION": "nu_rate_limit_cache",
+                }
+            }
+        ):
+            for _ in range(5):
+                res = client.post(
+                    reverse("attendance:scan_qr"),
+                    data={"session_code": "BAD999"},
+                    HTTP_HOST="localhost",
+                )
+                self.assertEqual(res.status_code, 404)
+
+            locked_res = client.post(
+                reverse("attendance:scan_qr"),
+                data={"session_code": "BAD999"},
+                HTTP_HOST="localhost",
+            )
+            self.assertEqual(locked_res.status_code, 429)
